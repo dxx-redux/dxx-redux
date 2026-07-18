@@ -215,7 +215,7 @@ void show_netplayerinfo()
 	char hom_string[16];
 	snprintf(hom_string, sizeof(hom_string), "Hom %d", Netgame.HomingUpdateRate);
 	draw_flag(hom_string, Netgame.HomingUpdateRate != 25,                          base_flags_left + word_spacing*0, y);
-	draw_flag("ConfrSprk", Netgame.RemoteHitSpark,                                  base_flags_left + word_spacing*1, y);
+	draw_flag("NewSpawn", Netgame.NewSpawnAlgorithm,                               base_flags_left + word_spacing*1, y);
 	draw_flag("CustMod",  Netgame.AllowCustomModelsTextures,                       base_flags_left + word_spacing*2, y);
 
 	set_font_newline();
@@ -226,7 +226,6 @@ void show_netplayerinfo()
 	draw_flag("ReduFlas", Netgame.ReducedFlash,                                    base_flags_left + word_spacing*0, y);
 	const char *ammo_style[] = {"AmmoDupl", "AmmoDepl", "AmmoDrop", "AmmoSpaw"};
 	draw_flag(ammo_style[Netgame.GaussAmmoStyle], Netgame.GaussAmmoStyle != 1,    base_flags_left + word_spacing*1, y);
-	draw_flag("NewSpawn", Netgame.NewSpawnAlgorithm,                               base_flags_left + word_spacing*2, y);
 
 	set_font_newline(); 
 	y+=LINE_SPACING;

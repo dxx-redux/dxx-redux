@@ -575,7 +575,6 @@ typedef struct netgame_info
 	ubyte						Tracker;
 #endif
 	ubyte						HomingUpdateRate;
-	ubyte						RemoteHitSpark;
 	ubyte						AllowCustomModelsTextures;
 	ubyte						ReducedFlash;
 	ubyte						DisableGaussSplash;
