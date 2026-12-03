@@ -60,6 +60,7 @@
 #include "config.h"
 #include "vers_id.h"
 #include "mission.h"
+#include "dmdb.h"
 
 #ifdef _WIN32
 #include <Windows.h>
@@ -5451,8 +5452,21 @@ int net_udp_do_join_game(ubyte join_as_obs)
 	// Check for valid mission name
 	if (!load_mission_by_name(Netgame.mission_name))
 	{
-		nm_messagebox(NULL, 1, TXT_OK, TXT_MISSION_NOT_FOUND);
-		return 0;
+		int fetched = 0;
+#ifdef USE_DMDB
+		if (!GameArg.MplNoDmdb)
+		{
+			// If it can't get the mission, DMDB has told the player why
+			if (!dmdb_fetch_mission(Netgame.mission_name, Netgame.mission_sha256))
+				return 0;
+			fetched = load_mission_by_name(Netgame.mission_name);
+		}
+#endif
+		if (!fetched)
+		{
+			nm_messagebox(NULL, 1, TXT_OK, TXT_MISSION_NOT_FOUND);
+			return 0;
+		}
 	}
 
 	if (is_D2_OEM)
