@@ -2441,19 +2441,8 @@ void hud_show_kill_list()
 
 		int my_player_num = is_observing_player() ? Current_obs_player : Player_num;
 		if((Show_network_stats && (!is_observer() || is_observing_player())) && player_num != my_player_num && Players[player_num].connected && Show_kill_list != 3) {
-			int lag = -1;
-
-			if(Netgame.RetroProtocol) {
-				lag = Netgame.players[player_num].ping;
-			} else {
-				if (my_player_num == multi_who_is_master()) {
-					lag = Netgame.players[player_num].ping;
-				} else if (player_num == multi_who_is_master()) {
-					lag = Netgame.players[my_player_num].ping;
-				} else {
-					lag = Netgame.players[my_player_num].ping + Netgame.players[player_num].ping;
-				}
-			}
+			// Observing, it's what the player's own kill list shows, which they send for observers (multi_send_pings_frame)
+			int lag = is_observer() ? multi_obs_lag(my_player_num, player_num) : multi_lag_to(player_num);
 
 			if(lag != -1) {
 				if(lag > 100) {
