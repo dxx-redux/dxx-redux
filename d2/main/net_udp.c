@@ -59,6 +59,7 @@
 #include "rbaudio.h"
 #include "config.h"
 #include "vers_id.h"
+#include "mission.h"
 
 #ifdef _WIN32
 #include <Windows.h>
@@ -3085,6 +3086,8 @@ void net_udp_send_game_info(struct _sockaddr sender_addr, ubyte info_upid, ubyte
 
 		if (info_upid == UPID_GAME_INFO) {
 			PUT_INTEL_INT(buf + len, netgame_token); len += 4;
+			// After everything older versions read, so they ignore it
+			memcpy(buf + len, Netgame.mission_sha256, sizeof(Netgame.mission_sha256)); len += sizeof(Netgame.mission_sha256);
 		}
 
 		Assert(len <= sizeof(buf));
@@ -3351,6 +3354,11 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
 		if (data[0] == UPID_GAME_INFO) {
 			netgame_token = my_player_token = GET_INTEL_INT(data + len); len += 4;
 			con_printf(CON_DEBUG, "Set token %d for UPID_GAME_INFO in net_udp_process_game_info\n", netgame_token);
+			// The mission's HOG checksum; older hosts don't send it
+			if (data_len >= len + (int)sizeof(Netgame.mission_sha256)) {
+				memcpy(Netgame.mission_sha256, data + len, sizeof(Netgame.mission_sha256)); len += sizeof(Netgame.mission_sha256);
+			} else
+				memset(Netgame.mission_sha256, 0, sizeof(Netgame.mission_sha256));
 		}
 
 		if (len > data_len) {
@@ -4571,6 +4579,7 @@ int net_udp_setup_game()
 
 	strcpy(Netgame.mission_name, Current_mission_filename);
 	strcpy(Netgame.mission_title, Current_mission_longname);
+	mission_hog_sha256(Netgame.mission_sha256);
 
 	sprintf( slevel, "1" ); Netgame.levelnum = 1;
 

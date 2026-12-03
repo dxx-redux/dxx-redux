@@ -36,6 +36,8 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "text.h"
 #include "u_mem.h"
 #include "ignorecase.h"
+#include "physfsx.h"
+#include "sha256.h"
 
 //values that describe where a mission is located
 enum mle_loc
@@ -743,6 +745,35 @@ int load_mission_by_name(char *mission_name)
 
 	free_mission_list(mission_list);
 	return found;
+}
+
+void mission_hog_sha256(ubyte *out)
+{
+	char buf[PATH_MAX], data[16384];
+	PHYSFS_file *f;
+	PHYSFS_sint64 n;
+	sha256_ctx ctx;
+
+	memset(out, 0, SHA256_DIGEST_LEN);
+	if (!Current_mission || Current_mission->builtin_hogsize || !Current_mission->path)
+		return;
+	// Mission has no location: the missions directory, as almost all are, else the current one.
+	snprintf(buf, sizeof(buf), "%s%s.hog", MISSION_DIR, Current_mission->path);
+	PHYSFSEXT_locateCorrectCase(buf);
+	if (!PHYSFSX_exists(buf, 0))
+	{
+		snprintf(buf, sizeof(buf), "%s.hog", Current_mission->path);
+		PHYSFSEXT_locateCorrectCase(buf);
+	}
+	if (!(f = PHYSFS_openRead(buf)))
+		return;
+	sha256_init(&ctx);
+	while ((n = PHYSFS_read(f, data, 1, sizeof(data))) > 0)
+		sha256_update(&ctx, data, (size_t)n);
+	PHYSFS_close(f);
+	if (n < 0)
+		return;
+	sha256_final(&ctx, out);
 }
 
 typedef struct mission_menu
