@@ -171,6 +171,8 @@ int     Network_player_added = 0;   // Is this a new player or a returning playe
 
 ubyte Send_ship_status = 0; // Whether we owe observers a ship status packet.
 fix64 Next_ship_status_time = 0; // The next time we are allowed to send a ship status.
+static short Obs_pings[MAX_PLAYERS][MAX_PLAYERS]; // For observers: each player's lag to the others, as their kill list shows it; -1 unknown
+static fix64 Next_pings_time = 0; // When we next tell the host our lag to the others, for observers
 
 ushort          my_segments_checksum = 0;
 
@@ -897,6 +899,8 @@ multi_new_game(void)
 
 	Send_ship_status = 0;
 	Next_ship_status_time = 0;
+	memset(Obs_pings, 0xff, sizeof(Obs_pings)); // all -1
+	Next_pings_time = 0;
 
 	player_status* p_status = NULL;
 	game_status* g_status = NULL;
@@ -1384,6 +1388,8 @@ void multi_do_frame(void)
 	}
 
 	multi_send_message(); // Send any waiting messages
+
+	multi_send_pings_frame();
 
 	if (Game_mode & GM_MULTI_ROBOTS)
 	{
@@ -4791,6 +4797,59 @@ void multi_do_ship_status( const ubyte *buf )
 	}
 }
 
+// Our lag to pnum in ms, as the kill list shows it
+int multi_lag_to(int pnum)
+{
+	if (Netgame.RetroProtocol || multi_i_am_master())
+		return Netgame.players[pnum].ping;
+	if (pnum == multi_who_is_master())
+		return Netgame.players[Player_num].ping;
+	return Netgame.players[Player_num].ping + Netgame.players[pnum].ping;
+}
+
+// For observers: the lag from one player to another, as that player's kill list shows it; -1 if not known yet
+int multi_obs_lag(int from, int to)
+{
+	if (from < 0 || from >= MAX_PLAYERS || to < 0 || to >= MAX_PLAYERS)
+		return -1;
+	return Obs_pings[from][to];
+}
+
+// Players tell the host their lag to each other player once a second, for observers: the host only knows its own
+// pings to the players, and with the Retro protocol each player measures its own.
+void multi_send_pings_frame()
+{
+	fix64 now = timer_query();
+	int i;
+
+	if (is_observer() || !(Game_mode & GM_NETWORK))
+		return;
+	if (Netgame.max_numobservers == 0 && !Netgame.host_is_obs)
+		return;
+	if (now < Next_pings_time && Next_pings_time - now <= F1_0)
+		return;
+	Next_pings_time = now + F1_0;
+
+	multibuf[0] = MULTI_PINGS;
+	multibuf[1] = Player_num;
+	for (i = 0; i < MAX_PLAYERS; i++)
+	{
+		int lag = (i != Player_num && i < N_players && Players[i].connected) ? multi_lag_to(i) : -1;
+		PUT_INTEL_SHORT(multibuf + 2 + 2 * i, lag < -1 ? -1 : lag > 9999 ? 9999 : lag);
+	}
+	multi_send_data_direct(multibuf, 2 + 2 * MAX_PLAYERS, multi_who_is_master(), 0);
+}
+
+void multi_do_pings(const ubyte *buf)
+{
+	int pnum = buf[1], i;
+
+	if (pnum >= MAX_PLAYERS)
+		return;
+	for (i = 0; i < MAX_PLAYERS; i++)
+		Obs_pings[pnum][i] = GET_INTEL_SHORT(buf + 2 + 2 * i);
+}
+
 bool is_observing_player() {
 	return is_observer() && (Current_obs_player != OBSERVER_PLAYER_ID && (!multi_i_am_master() || Current_obs_player != 0));
 }
@@ -5293,6 +5352,8 @@ multi_process_data(const ubyte *buf, int len)
 			multi_do_ship_status(buf); break;
 		case MULTI_CREATE_EXPLOSION2:
 			multi_do_create_explosion2(buf); break;
+		case MULTI_PINGS:
+			multi_do_pings(buf); break;
 		default:
 			Int3();
 	}

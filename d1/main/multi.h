@@ -125,6 +125,7 @@ extern int multi_protocol; // set and determinate used protocol
 	VALUE(MULTI_REPAIR               , 11)  \
 	VALUE(MULTI_SHIP_STATUS          , 29)  \
 	VALUE(MULTI_CREATE_EXPLOSION2    , 24)  \
+	VALUE(MULTI_PINGS                , 2 + 2*MAX_PLAYERS)  \
 	AFTER
 for_each_multiplayer_command(enum {, define_multiplayer_command, });
 
@@ -301,6 +302,10 @@ void multi_reset_object_texture(object* objp);
 void multi_send_obs_update(ubyte event, ubyte event_data);
 void multi_send_ship_status_for_frame();
 bool is_observing_player();
+int multi_lag_to(int pnum);
+int multi_obs_lag(int from, int to);
+void multi_send_pings_frame();
+void multi_do_pings(const ubyte *buf);
 bool object_is_observer(object* obj);
 int get_observer_game_mode();
 

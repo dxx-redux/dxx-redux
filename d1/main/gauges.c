@@ -2439,21 +2439,10 @@ void hud_show_kill_list()
 
 		}
 
-
-		if((Show_network_stats && !is_observer()) && player_num != Player_num && Players[player_num].connected && Show_kill_list != 3) {
-			int lag = -1;
-
-			if(Netgame.RetroProtocol) {
-				lag = Netgame.players[player_num].ping;
-			} else {
-				if(multi_i_am_master()) {
-					lag = Netgame.players[player_num].ping;
-				} else if (player_num == multi_who_is_master()) {
-					lag = Netgame.players[Player_num].ping;
-				} else {
-					lag = Netgame.players[Player_num].ping + Netgame.players[player_num].ping;
-				}
-			}
+		int my_player_num = is_observing_player() ? Current_obs_player : Player_num;
+		if((Show_network_stats && (!is_observer() || is_observing_player())) && player_num != my_player_num && Players[player_num].connected && Show_kill_list != 3) {
+			// Observing, it's what the player's own kill list shows, which they send for observers (multi_send_pings_frame)
+			int lag = is_observer() ? multi_obs_lag(my_player_num, player_num) : multi_lag_to(player_num);
 
 			if(lag != -1) {
 				if(lag > 100) {
@@ -4231,6 +4220,9 @@ void draw_hud()
 				show_reticle(PlayerCfg.ReticleType, 1);
 			if (PlayerCfg.CurrentCockpitMode != CM_LETTERBOX && Newdemo_state != ND_STATE_PLAYBACK && (PlayerCfg.MouseControlStyle == MOUSE_CONTROL_FLIGHT_SIM) && PlayerCfg.MouseFSIndicator) /* Old School Mouse */
 				show_mousefs_indicator(Controls.raw_mouse_axis[0], Controls.raw_mouse_axis[1], Controls.raw_mouse_axis[2], GWIDTH/2, GHEIGHT/2, GHEIGHT/4);
+
+			if (Show_network_stats && Show_kill_list)
+				hud_show_kill_list();
 		}
 
 		return;
