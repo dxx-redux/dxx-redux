@@ -11,6 +11,10 @@
  * PhysFS (zip and 7z), and only mission files (by extension) are copied out, by their base name,
  * into missions/dmdb/<id>/ in the write directory. Nothing else in the archive is written, and no
  * path from the archive is used.
+ *
+ * -dmdb_api <address> asks another site instead, one that answers the same API (documented at
+ * https://enspiar.com/dmdb/api), so missions can still be found if DMDB is ever gone. The game
+ * then names that site by its host wherever it would say DMDB.
  */
 
 #ifdef USE_DMDB
@@ -37,9 +41,9 @@
 #include "text.h"
 #include "strutil.h"
 #include "vers_id.h"
+#include "args.h"
 
 #define DMDB_GAME        "d1"
-#define DMDB_API         "https://enspiar.com/dmdb/api/v1"
 #define DMDB_DIR         "missions/dmdb"
 #define DMDB_UNPACK      "dmdb_unpack"
 #define DMDB_USER_AGENT  DESCENT_VERSION " (DMDB mission download)"
@@ -49,6 +53,44 @@
 #define MAX_FILE_BYTES      (64 * 1024 * 1024)    // one file unpacked from it
 #define MAX_UNPACK_BYTES    (256 * 1024 * 1024)   // everything unpacked from it
 #define MAX_CANDIDATES      8
+
+/* ---------- which site ---------- */
+
+// The API to ask (no trailing slash), and what to call its site.
+static char api_base[256], site_name[64];
+
+// Reads -dmdb_api. 0 if it isn't an http(s) address (the player has been told).
+static int pick_site(void)
+{
+	const char *api = GameArg.MplDmdbApi && GameArg.MplDmdbApi[0] ? GameArg.MplDmdbApi : DMDB_API_DEFAULT;
+	const char *host;
+	size_t n;
+
+	snprintf(api_base, sizeof(api_base), "%s", api);
+	n = strlen(api_base);
+	while (n && api_base[n - 1] == '/')
+		api_base[--n] = 0;
+	if (!strcmp(api_base, DMDB_API_DEFAULT))
+	{
+		snprintf(site_name, sizeof(site_name), "DMDB");
+		return 1;
+	}
+	if (d_strnicmp(api_base, "https://", 8) && d_strnicmp(api_base, "http://", 7))
+	{
+		nm_messagebox(NULL, 1, TXT_OK, "-dmdb_api needs an address that\nstarts with https:// or http://.");
+		return 0;
+	}
+	// Another site: called by its host, so the player knows where a download comes from.
+	host = strstr(api_base, "://") + 3;
+	n = strcspn(host, "/:?#");
+	if (!n)
+	{
+		nm_messagebox(NULL, 1, TXT_OK, "-dmdb_api has no host name.");
+		return 0;
+	}
+	snprintf(site_name, sizeof(site_name), "%.*s", (int)(n < 60 ? n : 60), host);
+	return 1;
+}
 
 /* ---------- HTTP ---------- */
 
@@ -633,7 +675,7 @@ static void url_encode(const char *s, char *out, size_t outlen)
 // after telling the player what went wrong.
 static int find_missions(const char *mission_name, const ubyte *sha256, dmdb_mission *found, int max)
 {
-	char url[512], name[64], hex[SHA256_DIGEST_LEN * 2 + 1];
+	char url[512], name[64], hex[SHA256_DIGEST_LEN * 2 + 1], msg[160];
 	membuf mb = { NULL, 0, 0 };
 	jval root;
 	const jval *files;
@@ -643,24 +685,25 @@ static int find_missions(const char *mission_name, const ubyte *sha256, dmdb_mis
 	if (by_hash)
 	{
 		sha256_hex(sha256, hex);
-		snprintf(url, sizeof(url), "%s/files?sha256=%s&game=%s", DMDB_API, hex, DMDB_GAME);
+		snprintf(url, sizeof(url), "%s/files?sha256=%s&game=%s", api_base, hex, DMDB_GAME);
 	}
 	else
-		snprintf(url, sizeof(url), "%s/files?name=%s&game=%s", DMDB_API, name, DMDB_GAME);
+		snprintf(url, sizeof(url), "%s/files?name=%s&game=%s", api_base, name, DMDB_GAME);
 
-	show_boxed_message("Looking for the mission on DMDB...", 0);
+	snprintf(msg, sizeof(msg), "Looking for the mission on %s...", site_name);
+	show_boxed_message(msg, 0);
 	status = http_get(url, membuf_sink, &mb, 20);
 	con_printf(CON_DEBUG, "DMDB: GET %s: %d\n", url, status);
 	if (status == 429)
 	{
 		free(mb.data);
-		nm_messagebox(NULL, 1, TXT_OK, "DMDB is getting too many requests\nfrom your address. Try again\nin a minute.");
+		nm_messagebox(NULL, 1, TXT_OK, "%s is getting too many requests\nfrom your address. Try again\nin a minute.", site_name);
 		return -1;
 	}
 	if (status != 200 || !mb.data || !jparse(mb.data, mb.len, &root))
 	{
 		free(mb.data);
-		nm_messagebox(NULL, 1, TXT_OK, "Couldn't reach DMDB to look for\nthe mission (%s).\nCheck your connection.", status ? "error" : "no answer");
+		nm_messagebox(NULL, 1, TXT_OK, "Couldn't reach %s to look for\nthe mission (%s).\nCheck your connection.", site_name, status ? "error" : "no answer");
 		return -1;
 	}
 	free(mb.data);
@@ -718,11 +761,11 @@ static int download_sink(void *ud, const void *data, size_t len, long long total
 	d->got += len;
 	if (now - d->shown > F1_0 / 4)
 	{
-		char msg[128];
+		char msg[256];
 		if (total > 0)
-			snprintf(msg, sizeof(msg), "Downloading %s from DMDB...\n%lld of %lld KB", d->name, d->got / 1024, total / 1024);
+			snprintf(msg, sizeof(msg), "Downloading %s from %s...\n%lld of %lld KB", d->name, site_name, d->got / 1024, total / 1024);
 		else
-			snprintf(msg, sizeof(msg), "Downloading %s from DMDB...\n%lld KB", d->name, d->got / 1024);
+			snprintf(msg, sizeof(msg), "Downloading %s from %s...\n%lld KB", d->name, site_name, d->got / 1024);
 		show_boxed_message(msg, 0);
 		d->shown = now;
 	}
@@ -897,7 +940,8 @@ static int install_mission(const dmdb_mission *m)
 	if ((f = PHYSFS_openWrite(note)))
 	{
 		char text[512];
-		int n = snprintf(text, sizeof(text), "%s\nby %s\n\nDownloaded from DMDB, the Descent Mission Database:\n%s\n", m->name, m->authors, m->url);
+		int n = snprintf(text, sizeof(text), "%s\nby %s\n\nDownloaded from %s:\n%s\n", m->name, m->authors,
+			strcmp(site_name, "DMDB") ? site_name : "DMDB, the Descent Mission Database", m->url);
 		if (n > 0)
 			PHYSFS_write(f, text, 1, n < (int)sizeof(text) ? n : (int)sizeof(text) - 1);
 		PHYSFS_close(f);
@@ -923,7 +967,7 @@ int dmdb_fetch_mission(const char *mission_name, const ubyte *sha256)
 	int count, pick = 0;
 	char size[32];
 
-	if (!mission_name || !mission_name[0] || !PHYSFS_getWriteDir())
+	if (!mission_name || !mission_name[0] || !PHYSFS_getWriteDir() || !pick_site())
 		return 0;
 
 	count = find_missions(mission_name, sha256, found, MAX_CANDIDATES);
@@ -938,7 +982,7 @@ int dmdb_fetch_mission(const char *mission_name, const ubyte *sha256)
 		return 0;
 	if (count == 0)
 	{
-		nm_messagebox(NULL, 1, TXT_OK, "The mission for that netgame\n(%s) is not installed, and\nDMDB doesn't have it either.", mission_name);
+		nm_messagebox(NULL, 1, TXT_OK, "The mission for that netgame\n(%s) is not installed, and\n%s doesn't have it either.", mission_name, site_name);
 		return 0;
 	}
 
@@ -946,9 +990,9 @@ int dmdb_fetch_mission(const char *mission_name, const ubyte *sha256)
 	{
 		// One mission, or the host's exact HOG (the most downloaded mission that has it).
 		size_text(found[0].download_size, size, sizeof(size));
-		if (nm_messagebox("DMDB", 2, "Download", "Cancel",
-			"The mission for that netgame\nis not installed.\n\nDMDB has %s\nby %s%s%s (%s).\n\nDownload it?",
-			found[0].name, found[0].authors, found[0].year[0] ? ", " : "", found[0].year, size) != 0)
+		if (nm_messagebox(site_name, 2, "Download", "Cancel",
+			"The mission for that netgame\nis not installed.\n\n%s has %s\nby %s%s%s (%s).\n\nDownload it?",
+			site_name, found[0].name, found[0].authors, found[0].year[0] ? ", " : "", found[0].year, size) != 0)
 			return 0;
 	}
 	else
@@ -956,7 +1000,7 @@ int dmdb_fetch_mission(const char *mission_name, const ubyte *sha256)
 		// Only the name is known, and several missions have it: the player picks.
 		newmenu_item items[MAX_CANDIDATES];
 		char labels[MAX_CANDIDATES][128];
-		char subtitle[128];
+		char subtitle[192];
 		int i;
 
 		for (i = 0; i < count; i++)
@@ -967,7 +1011,7 @@ int dmdb_fetch_mission(const char *mission_name, const ubyte *sha256)
 			items[i].type = NM_TYPE_MENU;
 			items[i].text = labels[i];
 		}
-		snprintf(subtitle, sizeof(subtitle), "The mission for that netgame (%s)\nis not installed. DMDB has these:", mission_name);
+		snprintf(subtitle, sizeof(subtitle), "The mission for that netgame (%s)\nis not installed. %s has these:", mission_name, site_name);
 		pick = newmenu_do("Download a mission", subtitle, count, items, NULL, NULL);
 		if (pick < 0 || pick >= count)
 			return 0;
