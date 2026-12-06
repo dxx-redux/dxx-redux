@@ -84,6 +84,7 @@ char copyright[] = "DESCENT II  COPYRIGHT (C) 1994-1996 PARALLAX SOFTWARE CORPOR
 #include "vers_id.h"
 #ifdef USE_UDP
 #include "net_udp.h"
+#include "autodl.h"
 #endif
 
 //Current version number
@@ -143,6 +144,10 @@ void print_commandline_help()
 	printf( "  -udp_hostaddr <s>             Use IP address/Hostname <s> for manual game joining\n\t\t\t\t(default: %s)\n", UDP_MANUAL_ADDR_DEFAULT);
 	printf( "  -udp_hostport <n>             Use UDP port <n> for manual game joining (default: %i)\n", UDP_PORT_DEFAULT);
 	printf( "  -udp_myport <n>               Set my own UDP port to <n> (default: %i)\n", UDP_PORT_DEFAULT);
+#ifdef USE_AUTODL
+	printf( "  -noautodownload               Don't download missing missions when joining netgames\n");
+	printf( "  -autodownload_api <s>         Mission API to download from (default: %s)\n", AUTODL_API_DEFAULT);
+#endif
 #ifdef USE_TRACKER
 	printf( "  -tracker_hostaddr <n>         Address of Tracker server to register/query games to/from\n\t\t\t\t(default: %s)\n", TRACKER_ADDR_DEFAULT);
 	printf( "  -tracker_hostport <n>         Port of Tracker server to register/query games to/from\n\t\t\t\t(default: %i)\n", TRACKER_PORT_DEFAULT);

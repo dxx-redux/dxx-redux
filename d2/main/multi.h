@@ -582,6 +582,7 @@ typedef struct netgame_info
 	ubyte						team_color[2];
 	ubyte						RebalancedWeapons;
 	ubyte						NewSpawnAlgorithm;
+	ubyte						mission_sha256[32]; // SHA-256 of the mission's HOG (mission_hog_sha256), all zeros if unknown
 } __pack__ netgame_info;
 
 extern int Host_is_obs; // Reminder for host only that they are an observer.  Do not set for other players or observers.

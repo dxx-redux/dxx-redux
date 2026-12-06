@@ -35,16 +35,16 @@ Building in msys2 / Linux
   - Debian/Ubuntu
 
     `apt install build-essential git cmake libphysfs-dev libsdl1.2-dev libsdl-mixer1.2-dev libpng-dev
-    libglew-dev`
+    libglew-dev libcurl4-openssl-dev`
 
   - Fedora
 
     `dnf install make gcc-c++ git cmake physfs-devel sdl12-compat-devel SDL_mixer-devel libpng-devel
-    glew-devel`
+    glew-devel libcurl-devel`
 
   - Arch Linux
 
-    `pacman -S base-devel git cmake physfs sdl12-compat sdl_mixer libpng glew`
+    `pacman -S base-devel git cmake physfs sdl12-compat sdl_mixer libpng glew curl`
 
 - Get the source code from github
 
