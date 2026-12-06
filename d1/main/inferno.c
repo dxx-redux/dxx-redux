@@ -136,7 +136,7 @@ void print_commandline_help()
 	printf( "  -udp_hostport <n>             Use UDP port <n> for manual game joining (default: %i)\n", UDP_PORT_DEFAULT);
 	printf( "  -udp_myport <n>               Set my own UDP port to <n> (default: %i)\n", UDP_PORT_DEFAULT);
 #ifdef USE_AUTODL
-	printf( "  -noautodownload               Don't download a netgame's missing mission\n");
+	printf( "  -noautodownload               Don't download missing missions when joining netgames\n");
 	printf( "  -autodownload_api <s>         Mission API to download from (default: %s)\n", AUTODL_API_DEFAULT);
 #endif
 #ifdef USE_TRACKER
