@@ -57,6 +57,7 @@ typedef struct mle {
 } mle;
 
 static int num_missions = -1;
+static char Loose_mission_dir[PATH_MAX]; // set while a mission without a HOG has its folder on the search path
 
 Mission *Current_mission = NULL; // currently loaded mission
 
@@ -441,6 +442,12 @@ void free_mission(void)
 			PHYSFSX_contfile_close(hogpath);
 		}
 
+		if (Loose_mission_dir[0])
+		{
+			PHYSFSX_contfile_close(Loose_mission_dir);
+			Loose_mission_dir[0] = 0;
+		}
+
 		if (Current_mission->path)
 			d_free(Current_mission->path);
 
@@ -582,6 +589,14 @@ int load_mission(mle *mission)
 	PHYSFSEXT_locateCorrectCase(buf);
 	if (PHYSFSX_exists(buf,1))
 		PHYSFSX_contfile_init(buf, 0);
+	else if (mission->location == ML_MISSIONDIR && strchr(mission->path, '/'))
+	{
+		// Loose files in a subfolder of missions/: add the folder so its levels and briefings are found
+		snprintf(Loose_mission_dir, sizeof(Loose_mission_dir), MISSION_DIR "%.*s",
+			(int)(strrchr(mission->path, '/') - mission->path), mission->path);
+		if (!PHYSFSX_contfile_init(Loose_mission_dir, 0))
+			Loose_mission_dir[0] = 0;
+	}
 
 	snprintf(Briefing_text_filename, sizeof(Briefing_text_filename), "%s.tex",Current_mission_filename);
 	if (!PHYSFSX_exists(Briefing_text_filename,1))
