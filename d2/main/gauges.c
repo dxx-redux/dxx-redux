@@ -2722,7 +2722,7 @@ void hud_show_kill_list()
 
 		int my_player_num = is_observing_player() ? Current_obs_player : Player_num;
 		if((Show_network_stats && (!is_observer() || is_observing_player())) && player_num != my_player_num && Players[player_num].connected && Show_kill_list != 3) {
-			// Observing, it's what the player's own kill list shows, which they send for observers (multi_send_pings_frame)
+			// Observers see the observed player's own kill list lags (MULTI_PINGS)
 			int lag = is_observer() ? multi_obs_lag(my_player_num, player_num) : multi_lag_to(player_num);
 
 			if(lag != -1) {

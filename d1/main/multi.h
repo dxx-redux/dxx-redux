@@ -125,7 +125,7 @@ extern int multi_protocol; // set and determinate used protocol
 	VALUE(MULTI_REPAIR               , 11)  \
 	VALUE(MULTI_SHIP_STATUS          , 29)  \
 	VALUE(MULTI_CREATE_EXPLOSION2    , 24)  \
-	VALUE(MULTI_PINGS                , 2 + 2*MAX_PLAYERS)  \
+	VALUE(MULTI_PINGS                , 2 + 2*MAX_PLAYERS)	/* (ubyte pnum, short lag_ms[MAX_PLAYERS], -1 unknown) */	\
 	AFTER
 for_each_multiplayer_command(enum {, define_multiplayer_command, });
 
