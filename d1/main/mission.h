@@ -90,8 +90,8 @@ extern Mission *Current_mission; // current mission
 //Returns true if mission loaded ok, else false.
 int load_mission_by_name (char *mission_name);
 
-// The SHA-256 of the current mission's HOG, for a netgame's joining players to find the same
-// mission; all zeros for a built-in mission or one without a HOG.
+// Writes the SHA-256 of the current mission's HOG to out (32 bytes), so a netgame's joining players
+// can find the same mission. All zeros for a built-in mission or one without a HOG.
 void mission_hog_sha256(ubyte *out);
 
 //Handles creating and selecting from the mission list.

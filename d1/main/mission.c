@@ -757,7 +757,7 @@ void mission_hog_sha256(ubyte *out)
 	memset(out, 0, SHA256_DIGEST_LEN);
 	if (!Current_mission || Current_mission->builtin_hogsize || !Current_mission->path)
 		return;
-	// Mission has no location: the missions directory, as almost all are, else the current one.
+	// Find Current_mission's HOG: in missions/ (almost always), else by its path alone.
 	snprintf(buf, sizeof(buf), "%s%s.hog", MISSION_DIR, Current_mission->path);
 	PHYSFSEXT_locateCorrectCase(buf);
 	if (!PHYSFSX_exists(buf, 0))

@@ -1,23 +1,18 @@
 /*
- * DMDB, the Descent Mission Database (https://enspiar.com/dmdb): fetching a netgame's mission
- * when the joining player doesn't have it. See dmdb.h.
+ * Auto-download: fetches a netgame's mission when the joining player doesn't have it. See autodl.h.
  *
- * The API (https://enspiar.com/dmdb/api) finds files by name and SHA-256. A host sends the
- * SHA-256 of its mission's HOG with the game info, so the joining player gets that exact mission;
- * from an older host only the mission's name is known, and the player picks among the missions
- * with that name. Lookups need no API key.
+ * It asks a mission API: DMDB's (https://descentmissiondb.com/api) unless -autodownload_api names
+ * another site with the same API. Files are found by name or SHA-256. A host sends the SHA-256 of
+ * its mission's HOG with the game info, so the joining player gets that exact mission; from an older
+ * host only the name is known, and the player picks among the missions with that name.
  *
  * The download is the mission's file as its author uploaded it, usually a zip. It is mounted with
  * PhysFS (zip and 7z), and only mission files (by extension) are copied out, by their base name,
  * into missions/dmdb/<id>/ in the write directory. Nothing else in the archive is written, and no
  * path from the archive is used.
- *
- * -dmdb_api <address> asks another site instead, one that answers the same API (documented at
- * https://enspiar.com/dmdb/api), so missions can still be found if DMDB is ever gone. The game
- * then names that site by its host wherever it would say DMDB.
  */
 
-#ifdef USE_DMDB
+#ifdef USE_AUTODL
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,7 +26,7 @@
 #include <curl/curl.h>
 #endif
 
-#include "dmdb.h"
+#include "autodl.h"
 #include "sha256.h"
 #include "physfsx.h"
 #include "newmenu.h"
@@ -43,10 +38,10 @@
 #include "vers_id.h"
 #include "args.h"
 
-#define DMDB_GAME        "d2"
-#define DMDB_DIR         "missions/dmdb"
-#define DMDB_UNPACK      "dmdb_unpack"
-#define DMDB_USER_AGENT  DESCENT_VERSION " (DMDB mission download)"
+#define AUTODL_GAME        "d1"
+#define AUTODL_DIR         "missions/dmdb"
+#define AUTODL_UNPACK      "autodl_unpack"
+#define AUTODL_USER_AGENT  DESCENT_VERSION " (mission auto-download)"
 
 #define MAX_API_BYTES       (1024 * 1024)         // an API answer
 #define MAX_DOWNLOAD_BYTES  (256 * 1024 * 1024)   // a mission's download
@@ -59,10 +54,10 @@
 // The API to ask (no trailing slash), and what to call its site.
 static char api_base[256], site_name[64];
 
-// Reads -dmdb_api. 0 if it isn't an http(s) address (the player has been told).
+// Reads -autodownload_api. 0 if it isn't an http(s) address (the player has been told).
 static int pick_site(void)
 {
-	const char *api = GameArg.MplDmdbApi && GameArg.MplDmdbApi[0] ? GameArg.MplDmdbApi : DMDB_API_DEFAULT;
+	const char *api = GameArg.MplAutoDownloadApi && GameArg.MplAutoDownloadApi[0] ? GameArg.MplAutoDownloadApi : AUTODL_API_DEFAULT;
 	const char *host;
 	size_t n;
 
@@ -70,14 +65,14 @@ static int pick_site(void)
 	n = strlen(api_base);
 	while (n && api_base[n - 1] == '/')
 		api_base[--n] = 0;
-	if (!strcmp(api_base, DMDB_API_DEFAULT))
+	if (!strcmp(api_base, AUTODL_API_DEFAULT))
 	{
 		snprintf(site_name, sizeof(site_name), "DMDB");
 		return 1;
 	}
 	if (d_strnicmp(api_base, "https://", 8) && d_strnicmp(api_base, "http://", 7))
 	{
-		nm_messagebox(NULL, 1, TXT_OK, "-dmdb_api needs an address that\nstarts with https:// or http://.");
+		nm_messagebox(NULL, 1, TXT_OK, "-autodownload_api needs an address\nthat starts with https:// or http://.");
 		return 0;
 	}
 	// Another site: called by its host, so the player knows where a download comes from.
@@ -85,7 +80,7 @@ static int pick_site(void)
 	n = strcspn(host, "/:?#");
 	if (!n)
 	{
-		nm_messagebox(NULL, 1, TXT_OK, "-dmdb_api has no host name.");
+		nm_messagebox(NULL, 1, TXT_OK, "-autodownload_api has no host name.");
 		return 0;
 	}
 	snprintf(site_name, sizeof(site_name), "%.*s", (int)(n < 60 ? n : 60), host);
@@ -114,7 +109,7 @@ static int http_get(const char *url, http_sink sink, void *ud, int timeout_s)
 	HINTERNET session = NULL, connect = NULL, request = NULL;
 	URL_COMPONENTS uc;
 	wchar_t host[256], path[2048];
-	wchar_t *wurl = widen(url), *wagent = widen(DMDB_USER_AGENT);
+	wchar_t *wurl = widen(url), *wagent = widen(AUTODL_USER_AGENT);
 	DWORD status = 0, size = sizeof(status), len_total = 0, lsize = sizeof(len_total), avail, got;
 	long long total = -1;
 	char buf[16384];
@@ -223,7 +218,7 @@ static int http_get(const char *url, http_sink sink, void *ud, int timeout_s)
 	cs.ud = ud;
 	cs.curl = curl;
 	curl_easy_setopt(curl, CURLOPT_URL, url);
-	curl_easy_setopt(curl, CURLOPT_USERAGENT, DMDB_USER_AGENT);
+	curl_easy_setopt(curl, CURLOPT_USERAGENT, AUTODL_USER_AGENT);
 	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
 	curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
 	curl_easy_setopt(curl, CURLOPT_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
@@ -569,7 +564,7 @@ static int membuf_sink(void *ud, const void *data, size_t len, long long total)
 	return 1;
 }
 
-typedef struct dmdb_mission
+typedef struct autodl_mission
 {
 	int id;
 	char name[48];
@@ -579,9 +574,9 @@ typedef struct dmdb_mission
 	char download_url[256];
 	char download_name[64];
 	double download_size;
-} dmdb_mission;
+} autodl_mission;
 
-// Text from DMDB, as the game's fonts can show it: printable ASCII only (anything else becomes '?'),
+// Text from the API, as the game's fonts can show it: printable ASCII only (anything else becomes '?'),
 // cut to fit.
 static void plain_text(char *out, size_t outlen, const char *in)
 {
@@ -621,7 +616,7 @@ static void lower_ext(const char *name, char *out, size_t outlen)
 	out[i] = 0;
 }
 
-static int read_mission(const jval *m, dmdb_mission *out)
+static int read_mission(const jval *m, autodl_mission *out)
 {
 	const jval *authors = jget(m, "authors"), *download = jget(m, "download");
 	const char *released = jstr(jget(m, "released"));
@@ -671,9 +666,9 @@ static void url_encode(const char *s, char *out, size_t outlen)
 	out[n] = 0;
 }
 
-// The missions DMDB has for this netgame, most downloaded first. Returns how many (up to max), or -1
+// The missions the site has for this netgame, most downloaded first. Returns how many (up to max), or -1
 // after telling the player what went wrong.
-static int find_missions(const char *mission_name, const ubyte *sha256, dmdb_mission *found, int max)
+static int find_missions(const char *mission_name, const ubyte *sha256, autodl_mission *found, int max)
 {
 	char url[512], name[64], hex[SHA256_DIGEST_LEN * 2 + 1], msg[160];
 	membuf mb = { NULL, 0, 0 };
@@ -685,15 +680,15 @@ static int find_missions(const char *mission_name, const ubyte *sha256, dmdb_mis
 	if (by_hash)
 	{
 		sha256_hex(sha256, hex);
-		snprintf(url, sizeof(url), "%s/files?sha256=%s&game=%s", api_base, hex, DMDB_GAME);
+		snprintf(url, sizeof(url), "%s/files?sha256=%s&game=%s", api_base, hex, AUTODL_GAME);
 	}
 	else
-		snprintf(url, sizeof(url), "%s/files?name=%s&game=%s", api_base, name, DMDB_GAME);
+		snprintf(url, sizeof(url), "%s/files?name=%s&game=%s", api_base, name, AUTODL_GAME);
 
 	snprintf(msg, sizeof(msg), "Looking for the mission on %s...", site_name);
 	show_boxed_message(msg, 0);
 	status = http_get(url, membuf_sink, &mb, 20);
-	con_printf(CON_DEBUG, "DMDB: GET %s: %d\n", url, status);
+	con_printf(CON_DEBUG, "Auto-download: GET %s: %d\n", url, status);
 	if (status == 429)
 	{
 		free(mb.data);
@@ -714,7 +709,7 @@ static int find_missions(const char *mission_name, const ubyte *sha256, dmdb_mis
 		const jval *f = &files->kids[i];
 		const char *fname = jstr(jget(f, "name"));
 		char ext[8];
-		dmdb_mission m;
+		autodl_mission m;
 
 		if (!fname)
 			continue;
@@ -878,7 +873,7 @@ static void unpack_dir(const char *dir, unpack *u, int depth)
 
 // Downloads the mission and unpacks it into missions/dmdb/<id>/. 1 on success; otherwise 0, and
 // the player has been told why.
-static int install_mission(const dmdb_mission *m)
+static int install_mission(const autodl_mission *m)
 {
 	char ext[8], archive[PATH_MAX], real[PATH_MAX], dir[64], note[PATH_MAX];
 	download d;
@@ -898,11 +893,11 @@ static int install_mission(const dmdb_mission *m)
 		return 0;
 	}
 
-	snprintf(dir, sizeof(dir), "%s/%d", DMDB_DIR, m->id);
-	snprintf(archive, sizeof(archive), "%s/%d-download.%s", DMDB_DIR, m->id, ext);
+	snprintf(dir, sizeof(dir), "%s/%d", AUTODL_DIR, m->id);
+	snprintf(archive, sizeof(archive), "%s/%d-download.%s", AUTODL_DIR, m->id, ext);
 	if (!PHYSFS_mkdir(dir) || !(d.f = PHYSFS_openWrite(archive)))
 	{
-		nm_messagebox(NULL, 1, TXT_OK, "Couldn't save the mission in\n%s.", DMDB_DIR);
+		nm_messagebox(NULL, 1, TXT_OK, "Couldn't save the mission in\n%s.", AUTODL_DIR);
 		return 0;
 	}
 	d.got = 0;
@@ -921,13 +916,13 @@ static int install_mission(const dmdb_mission *m)
 	memset(&u, 0, sizeof(u));
 	snprintf(u.dest, sizeof(u.dest), "%s", dir);
 	PHYSFSX_getRealPath(archive, real);
-	if (PHYSFS_mount(real, DMDB_UNPACK, 0))
+	if (PHYSFS_mount(real, AUTODL_UNPACK, 0))
 	{
-		unpack_dir(DMDB_UNPACK, &u, 0);
+		unpack_dir(AUTODL_UNPACK, &u, 0);
 		PHYSFS_removeFromSearchPath(real);
 	}
 	PHYSFS_delete(archive);
-	con_printf(CON_NORMAL, "DMDB: unpacked %d files of %s (%s) into %s\n", u.files, m->name, m->url, dir);
+	con_printf(CON_NORMAL, "Auto-download: unpacked %d files of %s (%s) into %s\n", u.files, m->name, m->url, dir);
 
 	if (!u.missions)
 	{
@@ -961,9 +956,9 @@ static void size_text(double bytes, char *out, size_t outlen)
 		snprintf(out, outlen, "%.1f MB", bytes / (1024 * 1024));
 }
 
-int dmdb_fetch_mission(const char *mission_name, const ubyte *sha256)
+int autodl_fetch_mission(const char *mission_name, const ubyte *sha256)
 {
-	dmdb_mission found[MAX_CANDIDATES];
+	autodl_mission found[MAX_CANDIDATES];
 	int count, pick = 0;
 	char size[32];
 
@@ -973,7 +968,7 @@ int dmdb_fetch_mission(const char *mission_name, const ubyte *sha256)
 	count = find_missions(mission_name, sha256, found, MAX_CANDIDATES);
 	if (count == 0 && sha256 && !sha256_is_zero(sha256))
 	{
-		// DMDB doesn't have the host's exact HOG (it may have been repacked or edited): the missions
+		// The site doesn't have the host's exact HOG (it may have been repacked or edited): the missions
 		// with that name may still be it, and the level checksum check says if it isn't.
 		sha256 = NULL;
 		count = find_missions(mission_name, NULL, found, MAX_CANDIDATES);

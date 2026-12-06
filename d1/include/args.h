@@ -67,8 +67,8 @@ typedef struct Arg
 	const char *MplUdpHostAddr;
 	int MplUdpHostPort;
 	int MplUdpMyPort;
-	int MplNoDmdb;
-	const char *MplDmdbApi;
+	int MplNoAutoDownload;
+	const char *MplAutoDownloadApi;
 #ifdef USE_TRACKER
 	const char *MplTrackerAddr;
 	int MplTrackerPort;

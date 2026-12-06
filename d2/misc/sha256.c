@@ -1,5 +1,6 @@
 /*
- * SHA-256 (FIPS 180-4). See sha256.h.
+ * SHA-256, written from FIPS 180-4 (https://doi.org/10.6028/NIST.FIPS.180-4) and checked
+ * against its test vectors. See sha256.h.
  */
 
 #include <string.h>

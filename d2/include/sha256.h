@@ -18,8 +18,11 @@ typedef struct sha256_ctx
 	unsigned int buflen;
 } sha256_ctx;
 
+// Starts a new digest.
 void sha256_init(sha256_ctx *ctx);
+// Adds data; call as often as needed.
 void sha256_update(sha256_ctx *ctx, const void *data, size_t len);
+// Writes the digest to out. Call sha256_init before reusing ctx.
 void sha256_final(sha256_ctx *ctx, unsigned char out[SHA256_DIGEST_LEN]);
 
 // Lower-case hex of a digest: out must hold 2*SHA256_DIGEST_LEN+1 chars.

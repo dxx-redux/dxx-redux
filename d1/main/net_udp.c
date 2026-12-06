@@ -54,7 +54,7 @@
 #include "config.h"
 #include "vers_id.h"
 #include "mission.h"
-#include "dmdb.h"
+#include "autodl.h"
 
 #ifdef _WIN32
 #include <Windows.h>
@@ -5373,11 +5373,11 @@ int net_udp_do_join_game(ubyte join_as_obs)
 	if (!load_mission_by_name(Netgame.mission_name))
 	{
 		int fetched = 0;
-#ifdef USE_DMDB
-		if (!GameArg.MplNoDmdb)
+#ifdef USE_AUTODL
+		if (!GameArg.MplNoAutoDownload)
 		{
-			// If it can't get the mission, DMDB has told the player why
-			if (!dmdb_fetch_mission(Netgame.mission_name, Netgame.mission_sha256))
+			// If it can't get the mission, the player has been told why
+			if (!autodl_fetch_mission(Netgame.mission_name, Netgame.mission_sha256))
 				return 0;
 			fetched = load_mission_by_name(Netgame.mission_name);
 		}
