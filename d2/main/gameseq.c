@@ -374,7 +374,7 @@ void init_player_stats_level(int secret_flag)
 		Players[Player_num].cloak_time = 0;
 		Players[Player_num].invulnerable_time = 0;
 
-		if ((Game_mode & GM_MULTI) && !(Game_mode & GM_MULTI_COOP))
+		if ((Game_mode & GM_MULTI) && !(Game_mode & GM_MULTI_COOP) && !((Game_mode & GM_CAPTURE) && Netgame.CTFVariant == CTF_VARIANT_SNG))
 			Players[Player_num].flags |= (KEY_BLUE | KEY_RED | KEY_GOLD);
 	}
 
@@ -1533,6 +1533,29 @@ extern int BigWindowSwitch;
 
 //called when the player is starting a new level for normal game mode and restore state
 //	secret_flag set if came from a secret level
+// SNG CTF on a classic CTF map: the flag becomes that team's key, and any other
+// copy of that flag or key becomes a shield. Maps without a flag keep their key.
+static void ctf_flag_to_key(int flag_id, int key_id)
+{
+	int i, flag = -1;
+
+	for (i = 0; i <= Highest_object_index && flag < 0; i++)
+		if (Objects[i].type == OBJ_POWERUP && Objects[i].id == flag_id)
+			flag = i;
+	if (flag < 0)
+		return;
+
+	for (i = 0; i <= Highest_object_index; i++)
+		if (Objects[i].type == OBJ_POWERUP && (Objects[i].id == flag_id || Objects[i].id == key_id))
+		{
+			Objects[i].id = i == flag ? key_id : POW_SHIELD_BOOST;
+			Objects[i].size = Powerup_info[Objects[i].id].size;
+			Objects[i].rtype.vclip_info.vclip_num = Powerup_info[Objects[i].id].vclip_num;
+			Objects[i].rtype.vclip_info.frametime = Vclip[Objects[i].rtype.vclip_info.vclip_num].frame_time;
+			Objects[i].rtype.vclip_info.framenum = 0;
+		}
+}
+
 void StartNewLevelSub(int level_num, int page_in_textures, int secret_flag)
 {
 	if (!(Game_mode & GM_MULTI)) {
@@ -1565,6 +1588,27 @@ void StartNewLevelSub(int level_num, int page_in_textures, int secret_flag)
 
 	gameseq_init_network_players(); // Initialize the Players array for
 											  // this level
+
+	if ((Game_mode & GM_CAPTURE) && Netgame.CTFVariant == CTF_VARIANT_SNG)
+	{
+		ctf_flag_to_key(POW_FLAG_BLUE, POW_KEY_BLUE);
+		ctf_flag_to_key(POW_FLAG_RED, POW_KEY_RED);
+
+		blue_key_seg = red_key_seg = -1;
+		for (int i = 0; i <= Highest_object_index; i++)
+		{
+			if (Objects[i].type == OBJ_POWERUP && Objects[i].id == POW_KEY_BLUE)
+			{
+				blue_key_pos = Objects[i].pos;
+				blue_key_seg = Objects[i].segnum;
+			}
+			if (Objects[i].type == OBJ_POWERUP && Objects[i].id == POW_KEY_RED)
+			{
+				red_key_pos = Objects[i].pos;
+				red_key_seg = Objects[i].segnum;
+			}
+		}
+	}
 
 	Viewer = &Objects[Players[Player_num].objnum];
 
@@ -1926,6 +1970,155 @@ int choose_multi_spawn_point()
 	return 0;
 }
 
+#define CTF_HOME_SPAWNS		2	// a team respawns at one of the free starts nearest its own goal
+#define SPAWN_CLEARANCE		(F1_0*12)	// two ship widths: closer and the new ship is wedged inside
+#define ENEMY_SIDE		i2f(10000)	// added to a start nearer the enemy flag than ours
+
+// another ship already sitting on this start
+static int start_taken(int start_num, int self)
+{
+	int i;
+
+	for (i = 0; i < N_players; i++)
+		if (i != self && Objects[Players[i].objnum].type == OBJ_PLAYER &&
+			vm_vec_dist(&Objects[Players[i].objnum].pos, &Player_init[start_num].pos) < SPAWN_CLEARANCE)
+			return 1;
+	return 0;
+}
+
+// a free start at random, or the original if every one is taken
+static int free_spawn(int pnum, int start_num)
+{
+	int i, offset;
+
+	if (!start_taken(start_num, pnum))
+		return start_num;
+	offset = d_rand() % NumNetPlayerPositions;
+	for (i = 0; i < NumNetPlayerPositions; i++)
+		if (!start_taken((offset + i) % NumNetPlayerPositions, pnum))
+			return (offset + i) % NumNetPlayerPositions;
+	return start_num;
+}
+
+// a team's home is its key in SNG CTF, else its goal room
+static int home_position(int team, vms_vector *home)
+{
+	int blue = team == TEAM_BLUE;
+	int special = blue ? SEGMENT_IS_GOAL_BLUE : SEGMENT_IS_GOAL_RED;
+	int s;
+
+	if (((Game_mode & GM_CAPTURE) && Netgame.CTFVariant == CTF_VARIANT_SNG) && (blue ? blue_key_seg : red_key_seg) >= 0)
+	{
+		*home = blue ? blue_key_pos : red_key_pos;
+		return 1;
+	}
+	for (s = 0; s <= Highest_segment_index; s++)
+		if (Segment2s[s].special == special)
+		{
+			compute_segment_center(home, &Segments[s]);
+			return 1;
+		}
+	return 0;
+}
+
+// how good a start is for pnum: the distance to its own base, with every start
+// nearer the enemy base ranked behind all those that are not. -1 if no base.
+static fix home_rank(int pnum, int start_num)
+{
+	vms_vector own_base, enemy_base;
+	fix own, enemy;
+
+	if (!home_position(get_team(pnum), &own_base))
+		return -1;
+	own = vm_vec_dist(&own_base, &Player_init[start_num].pos);
+	if (!home_position(!get_team(pnum), &enemy_base))
+		return own;
+	enemy = vm_vec_dist(&enemy_base, &Player_init[start_num].pos);
+	return own < enemy ? own : own + ENEMY_SIDE;
+}
+
+// the best start for pnum that passes `skip`, or -1
+static int nearest_home_start(int pnum, const ubyte *skip)
+{
+	int i, best = -1;
+
+	if (home_rank(pnum, 0) < 0)
+		return -1;
+	for (i = 0; i < NumNetPlayerPositions; i++)
+		if (!skip[i] && (best < 0 || home_rank(pnum, i) < home_rank(pnum, best)))
+			best = i;
+	return best;
+}
+
+// palette index for "\x01%c" text in a team's chosen color. Text sent to other
+// players uses the host's choice, not this player's own color preference.
+int ctf_team_color(int team, int for_everyone)
+{
+	const rgb *table = Netgame.BlackAndWhitePyros ? player_rgb_alt : player_rgb;
+	int color = get_color_for_team(team);
+
+	if (for_everyone)
+		color = Netgame.team_color[team] == 8 ? team : Netgame.team_color[team];
+	return BM_XRGB(table[color].r, table[color].g, table[color].b);
+}
+
+int ctf_game_on(void)
+{
+	return (Game_mode & GM_MULTI) && (Game_mode & GM_CAPTURE);
+}
+
+// SNG: CTF respawns a ship at its own base, on a start nobody is sitting on
+int ctf_home_spawn(int pnum, int start_num)
+{
+	ubyte skip[MAX_PLAYERS];
+	int nearest[CTF_HOME_SPAWNS], found, i;
+
+	if (!ctf_game_on())
+		return start_num;
+	for (i = 0; i < MAX_PLAYERS; i++)
+		skip[i] = i >= NumNetPlayerPositions || start_taken(i, pnum);
+	for (found = 0; found < CTF_HOME_SPAWNS; found++)
+	{
+		nearest[found] = nearest_home_start(pnum, skip);
+		if (nearest[found] < 0)
+			break;
+		skip[nearest[found]] = 1;
+	}
+	// no coin toss with an enemy side start while one of our own is free
+	if (found > 1 && home_rank(pnum, nearest[0]) < ENEMY_SIDE && home_rank(pnum, nearest[1]) >= ENEMY_SIDE)
+		found = 1;
+	return found ? nearest[d_rand() % found] : free_spawn(pnum, start_num);
+}
+
+// SNG: level start, host only. Each ship gets the free start nearest its own base.
+void ctf_assign_home_starts(int *locations)
+{
+	ubyte used[MAX_PLAYERS];
+	int i, start;
+
+	memset(used, 0, sizeof(used));
+	for (i = NumNetPlayerPositions; i < MAX_PLAYERS; i++)
+		used[i] = 1;
+	for (i = 0; i < NumNetPlayerPositions; i++)
+		if (Players[i].connected)
+		{
+			start = nearest_home_start(i, used);
+			if (start < 0)
+				return;		// no base: keep the random starts
+			locations[i] = start;
+			used[start] = 1;
+		}
+	for (i = 0; i < NumNetPlayerPositions; i++)
+		if (!Players[i].connected)
+		{
+			start = nearest_home_start(i, used);
+			if (start < 0)
+				return;
+			locations[i] = start;
+			used[start] = 1;
+		}
+}
+
 int previewed_spawn_point = 0; 
 
 //initialize the player object position & orientation (at start of game, or new ship)
@@ -1976,6 +2169,8 @@ void InitPlayerPosition(int random_flag)
 		reset_cruise();
 		return;
 	}
+	if (!is_observer() && ctf_game_on())
+		NewPlayer = ctf_home_spawn(Player_num, NewPlayer);
 	Assert(NewPlayer >= 0);
 	Assert(NewPlayer < NumNetPlayerPositions);
 	ConsoleObject->pos = Player_init[NewPlayer].pos;
@@ -2068,7 +2263,7 @@ void StartLevel(int random_flag)
 
 	if (Game_mode & GM_MULTI)
 	{
-		if ((Game_mode & GM_MULTI_COOP) || (Game_mode & GM_MULTI_ROBOTS))
+		if ((Game_mode & GM_MULTI_COOP) || (Game_mode & GM_MULTI_ROBOTS) || ((Game_mode & GM_CAPTURE) && Netgame.CTFVariant == CTF_VARIANT_SNG))
 			multi_send_score();
 	 	multi_send_reappear();
 		multi_do_protocol_frame(1, 1);

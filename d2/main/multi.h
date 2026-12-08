@@ -162,6 +162,9 @@ for_each_multiplayer_command(enum {, define_multiplayer_command, });
 #define NETGAME_TEAM_HOARD      6
 #define NETGAME_BOUNTY		7
 
+#define CTF_VARIANT_VANILLA    0   // D2's native flag-object CTF
+#define CTF_VARIANT_SNG        1   // D1 SNG-style CTF: key powerups double as flags, scored at your own key's spot
+
 #define NETSTAT_MENU                0
 #define NETSTAT_PLAYING             1
 #define NETSTAT_BROWSING            2
@@ -263,6 +266,7 @@ void multi_init_objects(void);
 void multi_show_player_list(void);
 void multi_do_protocol_frame(int force, int listen);
 void multi_do_frame(void);
+int ctf_flag_carried(int key_flag);
 
 
 void multi_send_flags(char);
@@ -579,6 +583,7 @@ typedef struct netgame_info
 	ubyte						AllowCustomModelsTextures;
 	ubyte						ReducedFlash;
 	ubyte						DisableGaussSplash;
+	ubyte						CTFVariant;
 	ubyte						StaticPowerups;
 	ubyte						StaticFusion;
 	ubyte						StaticSpread;

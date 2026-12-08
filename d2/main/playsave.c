@@ -1289,6 +1289,8 @@ int read_netgame_settings_file(const char *filename, netgame_info *ng, int no_na
 				ng->NoFriendlyFire = strtol(value, NULL, 10);
 			else if (!strcmp(token, "RetroProtocol"))
 				ng->RetroProtocol = strtol(value, NULL, 10);
+			else if (!strcmp(token, "CTFVariant"))
+				ng->CTFVariant = strtol(value, NULL, 10);
 			else if (!strcmp(token, "StaticPowerups"))
 				ng->StaticPowerups = strtol(value, NULL, 10);
 			else if (!strcmp(token, "StaticFusion"))
@@ -1405,6 +1407,7 @@ int write_netgame_settings_file(const char *filename, netgame_info *ng, int no_n
 	PHYSFSX_printf(file, "ShortPackets=%i\n", ng->ShortPackets);
 	PHYSFSX_printf(file, "NoFriendlyFire=%i\n", ng->NoFriendlyFire);
 	PHYSFSX_printf(file, "RetroProtocol=%i\n", ng->RetroProtocol);
+	PHYSFSX_printf(file, "CTFVariant=%i\n", ng->CTFVariant);
 	PHYSFSX_printf(file, "StaticPowerups=%i\n", ng->StaticPowerups);
 	PHYSFSX_printf(file, "StaticFusion=%i\n", ng->StaticFusion);
 	PHYSFSX_printf(file, "StaticSpread=%i\n", ng->StaticSpread);

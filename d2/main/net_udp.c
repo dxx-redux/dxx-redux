@@ -3073,6 +3073,7 @@ void net_udp_send_game_info(struct _sockaddr sender_addr, ubyte info_upid, ubyte
 		buf[len] = Netgame.AllowCustomModelsTextures; len++;
 		buf[len] = Netgame.ReducedFlash; len++;
 		buf[len] = Netgame.DisableGaussSplash; len++;
+		buf[len] = Netgame.CTFVariant; len++;
 		buf[len] = Netgame.StaticPowerups; len++;
 		buf[len] = Netgame.StaticFusion; len++;
 		buf[len] = Netgame.StaticSpread; len++;
@@ -3336,6 +3337,7 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
 		Netgame.AllowCustomModelsTextures = data[len]; len++;
 		Netgame.ReducedFlash = data[len]; len++;
 		Netgame.DisableGaussSplash = data[len]; len++;
+		Netgame.CTFVariant = data[len]; len++;
 		Netgame.StaticPowerups = data[len]; len++;
 		Netgame.StaticFusion = data[len]; len++;
 		Netgame.StaticSpread = data[len]; len++;
@@ -4290,10 +4292,41 @@ int net_udp_more_options_handler( newmenu *menu, d_event *event, void *userdata 
 typedef struct param_opt
 {
 	int start_game, load_preset, save_preset, name, level, mode, mode_end, moreopts;
-	int closed, refuse, maxnet, maxobs, obsdelay, obsmin, anarchy, team_anarchy, robot_anarchy, coop, capture, hoard, team_hoard, bounty;
+	int closed, refuse, maxnet, maxobs, obsdelay, obsmin, anarchy, team_anarchy, robot_anarchy, coop, capture, classic_ctf, hoard, team_hoard, bounty;
 } param_opt;
 
 int net_udp_start_game(void);
+
+// CTF uses static weapons: picking CTF checks them, leaving it clears them
+static void net_udp_check_ctf_static_weapons(int on)
+{
+	Netgame.StaticFusion = on;
+	Netgame.StaticSpread = on;
+	Netgame.StaticVulcan = on;
+	Netgame.StaticPlasma = on;
+	Netgame.StaticLasers = on;
+	Netgame.StaticGauss = on;
+	Netgame.StaticHelix = on;
+	Netgame.StaticPhoenix = on;
+	Netgame.StaticOmega = on;
+	if (!on)
+		Netgame.StaticPowerups = 0;
+	else
+		Netgame.PrimaryDupFactor = 0;
+}
+
+// "Classic CTF" is a mode radio indented under CTF, shown while either one is picked
+static void net_udp_show_classic_ctf(newmenu_item *menus, param_opt *opt)
+{
+	newmenu_item *ctf = &menus[opt->capture], *classic = &menus[opt->classic_ctf];
+	int show = ctf->value || classic->value;
+
+	classic->type = show ? NM_TYPE_RADIO : NM_TYPE_TEXT;
+	classic->text = show ? "Classic CTF" : "";
+	classic->x = ctf->x + FSPACX(12);
+	classic->w = ctf->w;
+	classic->right_offset = show ? ctf->right_offset : 0;
+}
 
 int net_udp_game_param_handler( newmenu *menu, d_event *event, param_opt *opt )
 {
@@ -4302,8 +4335,12 @@ int net_udp_game_param_handler( newmenu *menu, d_event *event, param_opt *opt )
 
 	switch (event->type)
 	{
+		case EVENT_WINDOW_DRAW:
+			net_udp_show_classic_ctf(menus, opt);
+			break;
+
 		case EVENT_NEWMENU_CHANGED:
-			if (((HoardEquipped() && (citem == opt->team_hoard)) || ((citem == opt->team_anarchy) || (citem == opt->capture))) && !menus[opt->closed].value && !menus[opt->refuse].value) 
+			if (((HoardEquipped() && (citem == opt->team_hoard)) || ((citem == opt->team_anarchy) || (citem == opt->capture) || (citem == opt->classic_ctf))) && !menus[opt->closed].value && !menus[opt->refuse].value) 
 			{
 				menus[opt->refuse].value = 1;
 				menus[opt->refuse-1].value = 0;
@@ -4387,14 +4424,19 @@ int net_udp_game_param_handler( newmenu *menu, d_event *event, param_opt *opt )
 
 			if ((citem >= opt->mode) && (citem <= opt->mode_end))
 			{
+				int was_sng_ctf = Netgame.gamemode == NETGAME_CAPTURE_FLAG && Netgame.CTFVariant == CTF_VARIANT_SNG;
+
 				if ( menus[opt->anarchy].value )
 					Netgame.gamemode = NETGAME_ANARCHY;
 				
 				else if (menus[opt->team_anarchy].value) {
 					Netgame.gamemode = NETGAME_TEAM_ANARCHY;
 				}
-				else if (menus[opt->capture].value)
+				else if (menus[opt->capture].value || menus[opt->classic_ctf].value)
+				{
 					Netgame.gamemode = NETGAME_CAPTURE_FLAG;
+					Netgame.CTFVariant = menus[opt->classic_ctf].value ? CTF_VARIANT_VANILLA : CTF_VARIANT_SNG;
+				}
 				else if (HoardEquipped() && menus[opt->hoard].value)
 					Netgame.gamemode = NETGAME_HOARD;
 				else if (HoardEquipped() && menus[opt->team_hoard].value)
@@ -4417,6 +4459,9 @@ int net_udp_game_param_handler( newmenu *menu, d_event *event, param_opt *opt )
 				else if ( menus[opt->coop].value ) 
 					Netgame.gamemode = NETGAME_COOPERATIVE;
 				else Int3(); // Invalid mode -- see Rob
+
+				if (was_sng_ctf != !!menus[opt->capture].value)
+					net_udp_check_ctf_static_weapons(!!menus[opt->capture].value);
 			}
 
 			if (menus[opt->closed].value)
@@ -4513,6 +4558,7 @@ void netgame_set_defaults()
 	Netgame.DisableGaussSplash = 0;
 	Netgame.RebalancedWeapons = 0;
 	Netgame.NewSpawnAlgorithm = 0;
+	Netgame.CTFVariant = CTF_VARIANT_SNG;
 	Netgame.StaticPowerups = 0;
 	Netgame.StaticFusion = 0;
 	Netgame.StaticSpread = 0;
@@ -4633,7 +4679,7 @@ int net_udp_setup_game()
 	int i;
 	int optnum;
 	param_opt opt;
-	newmenu_item m[25];
+	newmenu_item m[26];
 	char slevel[5];
 	char level_text[32];
 	char srmaxnet[50];
@@ -4661,6 +4707,10 @@ int net_udp_setup_game()
 	netgame_set_defaults();
 
 	read_netgame_profile(&Netgame);
+
+	// a remembered CTF game shows its static weapons too
+	if (Netgame.gamemode == NETGAME_CAPTURE_FLAG && Netgame.CTFVariant == CTF_VARIANT_SNG)
+		net_udp_check_ctf_static_weapons(1);
 
 	if (Netgame.gamemode == NETGAME_COOPERATIVE) // did we restore Coop as default? then fix max players right now!
 		Netgame.max_numplayers = 4;
@@ -4704,7 +4754,8 @@ int net_udp_setup_game()
 		m[optnum].type = NM_TYPE_RADIO; m[optnum].text = TXT_TEAM_ANARCHY; m[optnum].value=(Netgame.gamemode == NETGAME_TEAM_ANARCHY); m[optnum].group=0; opt.team_anarchy=optnum; optnum++;
 		m[optnum].type = NM_TYPE_RADIO; m[optnum].text = TXT_ANARCHY_W_ROBOTS; m[optnum].value=(Netgame.gamemode == NETGAME_ROBOT_ANARCHY); m[optnum].group=0; opt.robot_anarchy=optnum; optnum++;
 		m[optnum].type = NM_TYPE_RADIO; m[optnum].text = TXT_COOPERATIVE; m[optnum].value=(Netgame.gamemode == NETGAME_COOPERATIVE); m[optnum].group=0; opt.coop=optnum; optnum++;
-		m[optnum].type = NM_TYPE_RADIO; m[optnum].text = "Capture the flag"; m[optnum].value=(Netgame.gamemode == NETGAME_CAPTURE_FLAG); m[optnum].group=0; opt.capture=optnum; optnum++;
+		m[optnum].type = NM_TYPE_RADIO; m[optnum].text = "Capture the flag"; m[optnum].value=(Netgame.gamemode == NETGAME_CAPTURE_FLAG && Netgame.CTFVariant == CTF_VARIANT_SNG); m[optnum].group=0; opt.capture=optnum; optnum++;
+		m[optnum].type = NM_TYPE_RADIO; m[optnum].text = "Classic CTF"; m[optnum].value=(Netgame.gamemode == NETGAME_CAPTURE_FLAG && Netgame.CTFVariant == CTF_VARIANT_VANILLA); m[optnum].group=0; opt.classic_ctf=optnum; optnum++;
 
 		if (HoardEquipped())
 		{
@@ -4806,7 +4857,7 @@ net_udp_set_game_mode(int gamemode, ubyte join_as_obs)
 	else if (gamemode == NETGAME_CAPTURE_FLAG)
 		{
 		 Game_mode = GM_NETWORK | GM_TEAM | GM_CAPTURE;
-		 Show_kill_list=3;
+		 Show_kill_list = Netgame.CTFVariant == CTF_VARIANT_SNG ? 1 : 3;
 		}
 
 	else if (HoardEquipped() && gamemode == NETGAME_HOARD)
@@ -5007,6 +5058,8 @@ int net_udp_send_sync(void)
 			Netgame.locations[i]=np;
 		}
 	}
+	if (ctf_game_on())
+		ctf_assign_home_starts(Netgame.locations);
 
 	// Push current data into the sync packet
 
