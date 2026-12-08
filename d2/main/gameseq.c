@@ -423,6 +423,7 @@ void init_player_stats_new_ship(ubyte pnum)
 		Player_is_dead = 0;
 		Player_exploded = 0;
 		Player_eggs_dropped = 0;
+		reset_static_powerups_collected();
 
 		int delete_camera = 1; 
 #ifdef NETWORK	
