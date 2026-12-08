@@ -64,7 +64,7 @@ extern int multi_protocol; // set and determinate used protocol
 #define MULTI_PROTO_UDP 1 // UDP protocol
 
 // What version of the multiplayer protocol is this? Increment each time something drastic changes in Multiplayer without the version number changes. Can be reset to 0 each time the version of the game changes
-#define MULTI_PROTO_VERSION 30006 // Redux 1.2
+#define MULTI_PROTO_VERSION 30007 // Redux 1.2
 
 // PROTOCOL VARIABLES AND DEFINES - END
 
@@ -265,6 +265,26 @@ void multi_send_bounty( void );
 void multi_endlevel_score(void);
 void multi_consistency_error(int reset);
 void multi_prep_level(void);
+
+#define SPAWN_WEAPON_COUNT 8
+
+typedef struct spawn_weapon {
+	char *name;
+	ubyte secondary;
+	ubyte weapon_index;
+	int ammo;
+	int powerups[2];	// removed from the mine, -1 if unused
+	int netflags;		// unchecked in the allowed objects
+} spawn_weapon;
+
+#define SPAWN_QUADS_FLAG (1u << 31)
+
+int multi_spawn_with_enabled(void);
+int multi_spawn_netflags(void);	// allowed objects replaced by the loadout
+
+// bit i of Netgame.SpawnWeapons selects Spawn_weapons[i]
+extern const spawn_weapon Spawn_weapons[SPAWN_WEAPON_COUNT];
+
 int multi_level_sync(void);
 int multi_endlevel(int *secret);
 int multi_endlevel_poll1(newmenu *menu, d_event *event, void *userdata);
@@ -517,6 +537,9 @@ typedef struct netgame_info
 	ubyte						GaussAmmoStyle;
 	ubyte						team_color[2];
 	ubyte						NewSpawnAlgorithm;
+	u_int32_t					SpawnWeapons;
+	ubyte						SpawnLaserLevel;	// 0 = off, else starting laser level
+	ubyte						BannedItemsVanish;
 } __pack__ netgame_info;
 
 extern int Host_is_obs; // Reminder for host only that they are an observer.  Do not set for other players or observers.

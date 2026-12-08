@@ -1170,6 +1170,14 @@ int object_create_egg(object *objp)
 //	Returns created object number.
 int call_object_create_egg(object *objp, int count, int type, int id)
 {
+#ifdef NETWORK
+	// with spawn weapons on, ships don't drop weapons, lasers, quads or ammo
+	if ((objp->type == OBJ_PLAYER || objp->type == OBJ_GHOST) && multi_spawn_with_enabled() &&
+		id != POW_SHIELD_BOOST && id != POW_ENERGY && id != POW_CLOAK &&
+		id != POW_FULL_MAP && id != POW_AFTERBURNER && id != POW_AMMO_RACK && id != POW_CONVERTER && id != POW_HEADLIGHT && id != POW_FLAG_BLUE && id != POW_FLAG_RED && id != POW_HOARD_ORB)
+		return -1;
+#endif
+
 // -- 	if (!(Game_mode & GM_MULTI) && (objp == ConsoleObject))
 // -- 		if (d_rand() < 32767/6) {
 // -- 			Items_destroyed++;

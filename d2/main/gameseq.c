@@ -400,6 +400,50 @@ void init_player_stats_level(int secret_flag)
 
 extern	void init_ai_for_ship(void);
 
+#ifdef NETWORK
+static void give_spawn_weapons(player *plr)
+{
+	int i;
+
+	if (Netgame.SpawnLaserLevel)
+	{
+		plr->laser_level = min(Netgame.SpawnLaserLevel - 1, MAX_SUPER_LASER_LEVEL);
+	}
+
+	if (Netgame.SpawnWeapons & SPAWN_QUADS_FLAG)
+		plr->flags |= PLAYER_FLAGS_QUAD_LASERS;
+
+	for (i = 0; i < SPAWN_WEAPON_COUNT; i++)
+	{
+		const spawn_weapon *w = &Spawn_weapons[i];
+		// bombs and mines are never the selected missile
+		int selectable = w->weapon_index != PROXIMITY_INDEX && w->weapon_index != SMART_MINE_INDEX;
+
+		if (!(Netgame.SpawnWeapons & (1 << i)))
+			continue;
+
+		// hoard counts orbs in the proximity bomb slot
+		if ((Game_mode & GM_HOARD) && w->secondary && w->weapon_index == PROXIMITY_INDEX)
+			continue;
+
+		if (w->secondary)
+		{
+			plr->secondary_weapon_flags |= 1 << w->weapon_index;
+			plr->secondary_ammo[w->weapon_index] = w->ammo;
+			if (selectable)
+				plr->secondary_weapon = w->weapon_index;
+		}
+		else
+		{
+			plr->primary_weapon_flags |= 1 << w->weapon_index;
+			if (w->ammo)
+				plr->primary_ammo[VULCAN_INDEX] = w->ammo;
+			plr->primary_weapon = w->weapon_index;
+		}
+	}
+}
+#endif
+
 // Setup player for a brand-new ship
 void init_player_stats_new_ship(ubyte pnum)
 {
@@ -472,6 +516,11 @@ void init_player_stats_new_ship(ubyte pnum)
 		Players[pnum].afterburner_charge = f1_0;
 	}
 #endif
+#ifdef NETWORK
+	if ((Game_mode & GM_MULTI) && !is_observer())
+		give_spawn_weapons(&Players[pnum]);
+#endif
+
 	digi_kill_sound_linked_to_object(Players[pnum].objnum);
 
 	if (pnum == Player_num && Game_mode & GM_MULTI)
