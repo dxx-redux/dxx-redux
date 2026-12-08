@@ -54,6 +54,8 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "ogl_init.h"
 #endif
 #include "net_udp.h"
+#include "gameseq.h"
+#include "fuelcen.h"
 #include "scores.h"
 #include <math.h>
 
@@ -1381,7 +1383,7 @@ void add_points_to_score(int points)
 	if (points == 0 || cheats.enabled)
 		return;
 
-	if ((Game_mode & GM_MULTI) && !( (Game_mode & GM_MULTI_COOP) || (Game_mode & GM_MULTI_ROBOTS) ))
+	if ((Game_mode & GM_MULTI) && !( (Game_mode & GM_MULTI_COOP) || (Game_mode & GM_MULTI_ROBOTS) ) && !ctf_game_on())
 		return;
 
 	prev_score=Players[Player_num].score;
@@ -1395,7 +1397,7 @@ void add_points_to_score(int points)
 
 #ifndef SHAREWARE
 #ifdef NETWORK
-	if ((Game_mode & GM_MULTI_COOP) || (Game_mode & GM_MULTI_ROBOTS))
+	if ((Game_mode & GM_MULTI_COOP) || (Game_mode & GM_MULTI_ROBOTS) || ctf_game_on())
 		multi_send_score();
 #endif
 #endif
@@ -2422,6 +2424,8 @@ void hud_show_kill_list()
 		else if (Show_kill_list == 3) {
 			if (Netgame.PlayTimeAllowed || Netgame.KillGoal)
 				gr_printf(x1,y,"%3d(%d)",team_kills[i],Netgame.TeamKillGoalCount[i]);
+			else if (ctf_game_on())
+				gr_printf(x1,y,"K:%3d",team_kills[i]);
 			else
 				gr_printf(x1,y,"%3d",team_kills[i]);
 
@@ -2434,6 +2438,8 @@ void hud_show_kill_list()
 
 			if (Netgame.PlayTimeAllowed || Netgame.KillGoal)
 				gr_printf(x1,y,"%3d(%d)",Players[player_num].net_kills_total,Players[player_num].KillGoalCount);
+			else if (ctf_game_on())
+				gr_printf(x1,y,"%d",Players[player_num].score);
 			else
 				gr_printf(x1,y,"%3d",Players[player_num].net_kills_total);
 
@@ -3994,6 +4000,13 @@ void show_HUD_names()
 						else
 							strncpy( s, "Typing", 6 );
 					}
+					if (ctf_game_on() && (Players[pnum].flags & (get_team(pnum) == TEAM_BLUE ? PLAYER_FLAGS_RED_KEY : PLAYER_FLAGS_BLUE_KEY)))
+					{
+						char tag[10];
+
+						snprintf(tag, sizeof(tag), "\n\x01%c[FLAG]", ctf_team_color(!get_team(pnum), 0));
+						strncat(s, tag, 9);
+					}
 					if (s[0])
 					{
 						gr_get_string_size(s, &w, &h, &aw);
@@ -4266,6 +4279,21 @@ void draw_hud()
 
 			gr_printf( x, y, "%s %2d%%", TXT_CRUISE, f2i(Cruise_speed) );
 		}
+	}
+
+	if (ctf_game_on())
+	{
+		int xkeys = FSPACX(1);
+		int ykeys = grd_curcanv->cv_bitmap.bm_h;
+
+		if (Players[Player_num].flags & PLAYER_FLAGS_RED_KEY)
+			gr_printf(xkeys * 35, ykeys/13, "You have the \x01%c%s\x01\x99 flag",
+				ctf_team_color(TEAM_RED, 0), Netgame.team_name[TEAM_RED]);
+		if (Players[Player_num].flags & PLAYER_FLAGS_BLUE_KEY)
+			gr_printf(xkeys * 15, ykeys/13, "You have the \x01%c%s\x01\x99 flag",
+				ctf_team_color(TEAM_BLUE, 0), Netgame.team_name[TEAM_BLUE]);
+		if (Game_mode & GM_TEAM)
+			display_score_ctf();
 	}
 
 	//	Show score so long as not in rearview

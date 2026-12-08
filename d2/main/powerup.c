@@ -42,6 +42,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "laser.h"
 #include "scores.h"
 #include "multi.h"
+#include "gameseq.h"
 #include "lighting.h"
 #include "controls.h"
 #include "kconfig.h"
@@ -258,6 +259,76 @@ extern char GetKeyValue(char);
 extern void check_to_use_primary(int);
 extern void multi_send_got_flag (char);
 
+vms_vector blue_key_pos;
+int blue_key_seg;
+vms_vector red_key_pos;
+int red_key_seg;
+
+// A static weapon stays in the level for everyone; each pickup works once per life
+int powerup_is_static(int id)
+{
+	if (!(Game_mode & GM_MULTI))
+		return 0;
+	switch (id)
+	{
+		case POW_LASER:
+		case POW_SUPER_LASER:
+		case POW_QUAD_FIRE:		return Netgame.StaticPowerups || Netgame.StaticLasers;
+		case POW_VULCAN_WEAPON:	return Netgame.StaticPowerups || Netgame.StaticVulcan;
+		case POW_SPREADFIRE_WEAPON:	return Netgame.StaticPowerups || Netgame.StaticSpread;
+		case POW_PLASMA_WEAPON:	return Netgame.StaticPowerups || Netgame.StaticPlasma;
+		case POW_FUSION_WEAPON:	return Netgame.StaticPowerups || Netgame.StaticFusion;
+		case POW_GAUSS_WEAPON:	return Netgame.StaticPowerups || Netgame.StaticGauss;
+		case POW_HELIX_WEAPON:	return Netgame.StaticPowerups || Netgame.StaticHelix;
+		case POW_PHOENIX_WEAPON:	return Netgame.StaticPowerups || Netgame.StaticPhoenix;
+		case POW_OMEGA_WEAPON:	return Netgame.StaticPowerups || Netgame.StaticOmega;
+		default:			return 0;
+	}
+}
+
+// pickups already used this life, by object
+#define MAX_STATIC_TAKEN	64
+static int Static_taken[MAX_STATIC_TAKEN];
+static unsigned int Static_weapons_taken;	// bit per powerup id below 32
+static unsigned int Static_weapons_taken_high;
+static int Num_static_lasers_taken;
+
+static int static_taken(object *obj)
+{
+	int i;
+
+	if (obj->id == POW_LASER || obj->id == POW_SUPER_LASER)
+	{
+		// every laser pickup upgrades once, so lasers can still climb
+		for (i = 0; i < Num_static_lasers_taken; i++)
+			if (Static_taken[i] == obj->signature)
+				return 1;
+		return 0;
+	}
+	if (obj->id < 32)
+		return (Static_weapons_taken >> obj->id) & 1;
+	return (Static_weapons_taken_high >> (obj->id - 32)) & 1;
+}
+
+static void static_take(object *obj)
+{
+	if (obj->id == POW_LASER || obj->id == POW_SUPER_LASER)
+	{
+		if (Num_static_lasers_taken < MAX_STATIC_TAKEN)
+			Static_taken[Num_static_lasers_taken++] = obj->signature;
+	}
+	else if (obj->id < 32)
+		Static_weapons_taken |= 1u << obj->id;
+	else
+		Static_weapons_taken_high |= 1u << (obj->id - 32);
+}
+
+void reset_static_powerups_collected(void)
+{
+	Static_weapons_taken = Static_weapons_taken_high = 0;
+	Num_static_lasers_taken = 0;
+}
+
 //	returns true if powerup consumed
 int do_powerup(object *obj)
 {
@@ -295,6 +366,9 @@ int do_powerup(object *obj)
 		}
 		*/
 	//}
+
+	if (powerup_is_static(obj->id) && obj->id != POW_QUAD_FIRE && static_taken(obj))
+		return 0;
 
 	switch (obj->id) {
 		case POW_EXTRA_LIFE:
@@ -355,6 +429,24 @@ int do_powerup(object *obj)
 			break;
 
 		case POW_KEY_BLUE:
+			blue_key_pos = obj->pos;
+			blue_key_seg = obj->segnum;
+			if ((Game_mode & GM_CAPTURE) && Netgame.CTFVariant == CTF_VARIANT_SNG && !(Players[Player_num].flags & PLAYER_FLAGS_BLUE_KEY))
+			{
+				if (get_team(Player_num) == TEAM_BLUE || ctf_flag_carried(PLAYER_FLAGS_BLUE_KEY))
+					break; // can't capture your own team's flag
+				PALETTE_FLASH_ADD(0, 15, 0);
+				snprintf(Network_message, MAX_MESSAGE_LEN, "took the \x01%c%s\x01%c flag!",
+					ctf_team_color(TEAM_BLUE, 1), Netgame.team_name[TEAM_BLUE], (unsigned char)BM_XRGB(63, 63, 63));
+				Network_message_reciever = 100;
+				HUD_init_message(HM_MULTI, "\x01%cThe other team has been alerted!", ctf_team_color(get_team(Player_num), 0));
+				digi_play_sample(SOUND_CONTROL_CENTER_WARNING_SIREN, F1_0);
+				multi_send_play_sound(SOUND_CONTROL_CENTER_WARNING_SIREN, F1_0);
+				Players[Player_num].flags |= PLAYER_FLAGS_BLUE_KEY;
+				multi_send_flags(Player_num);
+				used = 1;
+				break;
+			}
 			if (Players[Player_num].flags & PLAYER_FLAGS_BLUE_KEY)
 				break;
 #ifdef NETWORK
@@ -374,6 +466,24 @@ int do_powerup(object *obj)
 
 			break;
 		case POW_KEY_RED:
+			red_key_pos = obj->pos;
+			red_key_seg = obj->segnum;
+			if ((Game_mode & GM_CAPTURE) && Netgame.CTFVariant == CTF_VARIANT_SNG && !(Players[Player_num].flags & PLAYER_FLAGS_RED_KEY))
+			{
+				if (get_team(Player_num) == TEAM_RED || ctf_flag_carried(PLAYER_FLAGS_RED_KEY))
+					break; // can't capture your own team's flag
+				PALETTE_FLASH_ADD(0, 15, 0);
+				snprintf(Network_message, MAX_MESSAGE_LEN, "took the \x01%c%s\x01%c flag!",
+					ctf_team_color(TEAM_RED, 1), Netgame.team_name[TEAM_RED], (unsigned char)BM_XRGB(63, 63, 63));
+				Network_message_reciever = 100;
+				HUD_init_message(HM_MULTI, "\x01%cThe other team has been alerted!", ctf_team_color(get_team(Player_num), 0));
+				digi_play_sample(SOUND_CONTROL_CENTER_WARNING_SIREN, F1_0);
+				multi_send_play_sound(SOUND_CONTROL_CENTER_WARNING_SIREN, F1_0);
+				Players[Player_num].flags |= PLAYER_FLAGS_RED_KEY;
+				multi_send_flags(Player_num);
+				used = 1;
+				break;
+			}
 			if (Players[Player_num].flags & PLAYER_FLAGS_RED_KEY)
 				break;
 #ifdef NETWORK
@@ -429,6 +539,14 @@ int do_powerup(object *obj)
 		case	POW_VULCAN_WEAPON:
 		case	POW_GAUSS_WEAPON: {
 			int ammo = obj->ctype.powerup_info.count;
+
+			// static: everyone gets the same full load, and the object is never drained
+			if (powerup_is_static(obj->id)) {
+				used = pick_up_primary((obj->id==POW_VULCAN_WEAPON)?VULCAN_INDEX:GAUSS_INDEX);
+				if (pick_up_ammo(CLASS_PRIMARY, VULCAN_INDEX, VULCAN_WEAPON_AMMO_AMOUNT))
+					used = 1;
+				break;
+			}
 
 			used = pick_up_primary((obj->id==POW_VULCAN_WEAPON)?VULCAN_INDEX:GAUSS_INDEX);
 
@@ -491,7 +609,7 @@ int do_powerup(object *obj)
 		case	POW_OMEGA_WEAPON:
 			used = pick_up_primary(OMEGA_INDEX);
 			if (used)
-				Omega_charge = obj->ctype.powerup_info.count;
+				Omega_charge = powerup_is_static(obj->id) ? MAX_OMEGA_CHARGE : obj->ctype.powerup_info.count;
 			if (!used && !(Game_mode & GM_MULTI) )
 				used = pick_up_energy();
 			break;
@@ -737,6 +855,13 @@ int do_powerup(object *obj)
 //always say used, until physics problem (getting stuck on unused powerup)
 //is solved.  Note also the break statements above that are commented out
 //!!	used=1;
+
+	if (used && powerup_is_static(obj->id)) {
+		static_take(obj);
+		special_used = 1;
+		used = 0;
+		multi_send_ship_status();
+	}
 
 	if ((used || special_used) && Powerup_info[id].hit_sound  > -1 ) {
 		#ifdef NETWORK

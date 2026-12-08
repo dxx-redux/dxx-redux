@@ -1819,12 +1819,20 @@ void collide_player_and_player( object * player1, object * player2, vms_vector *
 	return;
 }
 
+// concussions are starting loadout; a static game leaves none lying around
+static int static_game(void)
+{
+	return (Game_mode & GM_MULTI) && (Netgame.StaticPowerups || Netgame.StaticFusion || Netgame.StaticSpread || Netgame.StaticVulcan || Netgame.StaticPlasma || Netgame.StaticLasers || Netgame.StaticGauss || Netgame.StaticHelix || Netgame.StaticPhoenix || Netgame.StaticOmega);
+}
+
 int maybe_drop_primary_weapon_egg(object *playerobj, int weapon_index)
 {
 	int weapon_flag = HAS_FLAG(weapon_index);
 	int powerup_num;
 
 	powerup_num = Primary_weapon_to_powerup[weapon_index];
+	if (powerup_is_static(powerup_num))
+		return -1;
 
 	if (Players[playerobj->id].primary_weapon_flags & weapon_flag)
 		return call_object_create_egg(playerobj, 1, OBJ_POWERUP, powerup_num);
@@ -1878,6 +1886,44 @@ void drop_missile_1_or_4(object *playerobj,int missile_index, ubyte force)
 void drop_player_eggs_remote(object *playerobj, ubyte remote);
 void drop_player_eggs(object *playerobj) {
 	drop_player_eggs_remote(playerobj, 0); 
+}
+
+// CTF: put a flag back at its home. The flag is announced on its own, so it must
+// not join, or fill up, the short list of objects sent along with a death.
+void ctf_respawn_flag(int key_id)
+{
+	int blue = key_id == POW_KEY_BLUE;
+	int seg = blue ? blue_key_seg : red_key_seg;
+	vms_vector *pos = blue ? &blue_key_pos : &red_key_pos;
+	int loc = Net_create_loc, first = Net_create_objnums[0];
+	int objnum;
+
+	Net_create_loc = 0;
+	objnum = drop_powerup(OBJ_POWERUP, key_id, 1, (vms_vector *)&vmd_zero_vector, pos, seg);
+	if (objnum >= 0)
+		multi_send_create_powerup(key_id, seg, objnum, pos);
+	Net_create_loc = loc;
+	Net_create_objnums[0] = first;
+}
+
+// send home whatever flag pnum is carrying; says whether there was one
+int ctf_return_flags(int pnum)
+{
+	int returned = 0;
+
+	if (Players[pnum].flags & PLAYER_FLAGS_BLUE_KEY)
+	{
+		Players[pnum].flags &= ~PLAYER_FLAGS_BLUE_KEY;
+		ctf_respawn_flag(POW_KEY_BLUE);
+		returned = 1;
+	}
+	if (Players[pnum].flags & PLAYER_FLAGS_RED_KEY)
+	{
+		Players[pnum].flags &= ~PLAYER_FLAGS_RED_KEY;
+		ctf_respawn_flag(POW_KEY_RED);
+		returned = 1;
+	}
+	return returned;
 }
 
 void drop_player_eggs_remote(object *playerobj, ubyte remote)
@@ -1936,13 +1982,13 @@ void drop_player_eggs_remote(object *playerobj, ubyte remote)
 
 		//	If the player dies and he has powerful lasers, create the powerups here.
 
-		if (Players[pnum].laser_level > MAX_LASER_LEVEL)
+		if (Players[pnum].laser_level > MAX_LASER_LEVEL && !powerup_is_static(POW_SUPER_LASER))
 			call_object_create_egg(playerobj, Players[pnum].laser_level-MAX_LASER_LEVEL, OBJ_POWERUP, POW_SUPER_LASER);
-		else if (Players[pnum].laser_level >= 1)
+		else if (Players[pnum].laser_level >= 1 && !powerup_is_static(POW_LASER))
 			call_object_create_egg(playerobj, Players[pnum].laser_level, OBJ_POWERUP, POW_LASER);	// Note: laser_level = 0 for laser level 1.
 
 		//	Drop quad laser if appropos
-		if (Players[pnum].flags & PLAYER_FLAGS_QUAD_LASERS)
+		if ((Players[pnum].flags & PLAYER_FLAGS_QUAD_LASERS) && !powerup_is_static(POW_QUAD_FIRE))
 			call_object_create_egg(playerobj, 1, OBJ_POWERUP, POW_QUAD_FIRE);
 
 		if (Players[pnum].flags & PLAYER_FLAGS_CLOAKED)
@@ -2052,7 +2098,8 @@ void drop_player_eggs_remote(object *playerobj, ubyte remote)
 		//	Drop the player's missiles in packs of 1 and/or 4
 		drop_missile_1_or_4(playerobj,HOMING_INDEX, remote);
 		drop_missile_1_or_4(playerobj,GUIDED_INDEX, remote);
-		drop_missile_1_or_4(playerobj,CONCUSSION_INDEX, remote);
+		if (!static_game())
+			drop_missile_1_or_4(playerobj,CONCUSSION_INDEX, remote);
 		drop_missile_1_or_4(playerobj,SMISSILE1_INDEX, remote);
 		drop_missile_1_or_4(playerobj,SMISSILE4_INDEX, remote);
 
@@ -2062,7 +2109,10 @@ void drop_player_eggs_remote(object *playerobj, ubyte remote)
 		//      If depleting   -- drop ammo unless gauss or vulcan
 		// coop or sp -- drop ammo unless gauss or vulcan
 
-		if( (! (Game_mode & GM_MULTI))  ||
+		// the static gun was left behind, so its ammo does not spill
+		if (powerup_is_static(POW_VULCAN_WEAPON) || powerup_is_static(POW_GAUSS_WEAPON))
+			;
+		else if( (! (Game_mode & GM_MULTI))  ||
 			  (  Game_mode & GM_MULTI_COOP)   || 
 			  ( Netgame.GaussAmmoStyle == GAUSS_STYLE_DEPLETING)) {
 
@@ -2134,6 +2184,14 @@ void drop_player_eggs_remote(object *playerobj, ubyte remote)
 // -- 				HUD_init_message(HM_DEFAULT, "%i items were destroyed.", Items_destroyed);
 // -- 			Items_destroyed = 0;
 // -- 		}
+	}
+
+	if ((Game_mode & GM_CAPTURE) && Netgame.CTFVariant == CTF_VARIANT_SNG && ctf_return_flags(playerobj->id))
+	{
+		strcpy(Network_message, "has lost the flag!");
+		Network_message_reciever = 100;
+		digi_play_sample(SOUND_INVULNERABILITY_OFF, F1_0);
+		multi_send_play_sound(SOUND_INVULNERABILITY_OFF, F1_0);
 	}
 
 }

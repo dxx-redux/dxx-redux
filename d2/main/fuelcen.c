@@ -34,6 +34,8 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 
 #include "wall.h"
 #include "sounds.h"
+#include "gamefont.h"
+#include "gameseq.h"
 #include "morph.h"
 #include "3d.h"
 #include "bm.h"
@@ -577,6 +579,31 @@ void fuelcen_update_all()
 
 #define FUELCEN_SOUND_DELAY (f1_0/4)		//play every half second
 
+void display_score_sng_ctf()
+{
+	int score[2] = { 0, 0 };
+	int i, top;
+
+	if ((Game_mode & GM_CAPTURE) && Netgame.CTFVariant == CTF_VARIANT_SNG)
+	{
+		int xkeys = FSPACX2(1);
+		int ykeys = grd_curcanv->cv_bitmap.bm_h;
+
+		for (i = 0; i < N_players; i++)
+			score[get_team(i)] += Players[i].score;
+
+		// winning team shown on top
+		top = score[TEAM_RED] > score[TEAM_BLUE] ? TEAM_RED : TEAM_BLUE;
+		for (i = 0; i < 2; i++)
+		{
+			int team = i ? !top : top;
+
+			gr_printf(xkeys * 0.5, ykeys / (i ? 1.50 : 1.60), "\x01%c%s:\x01%c %d",
+				ctf_team_color(team, 0), Netgame.team_name[team], (unsigned char)BM_XRGB(63, 63, 63), score[team]);
+		}
+	}
+}
+
 //-------------------------------------------------------------
 fix fuelcen_give_fuel(segment *segp, fix MaxAmountCanTake )
 {
@@ -587,6 +614,33 @@ fix fuelcen_give_fuel(segment *segp, fix MaxAmountCanTake )
 	Assert( segp != NULL );
 
 	PlayerSegment = segp;
+
+	if ((Game_mode & GM_CAPTURE) && Netgame.CTFVariant == CTF_VARIANT_SNG)
+	{
+		if (blue_key_seg == ConsoleObject->segnum && (Players[Player_num].flags & PLAYER_FLAGS_RED_KEY) && get_team(Player_num) == TEAM_BLUE)
+		{
+			ctf_respawn_flag(POW_KEY_RED);
+			sprintf(Network_message, "has scored!");
+			Network_message_reciever = 100;
+			Players[Player_num].flags &= ~PLAYER_FLAGS_RED_KEY;
+			PALETTE_FLASH_ADD(0, 15, 0);
+			multi_send_flags(Player_num);
+			digi_play_sample_once(SOUND_HOSTAGE_RESCUED, F1_0);
+			add_points_to_score(5);
+		}
+
+		if (red_key_seg == ConsoleObject->segnum && (Players[Player_num].flags & PLAYER_FLAGS_BLUE_KEY) && get_team(Player_num) == TEAM_RED)
+		{
+			ctf_respawn_flag(POW_KEY_BLUE);
+			sprintf(Network_message, "has scored!");
+			Network_message_reciever = 100;
+			Players[Player_num].flags &= ~PLAYER_FLAGS_BLUE_KEY;
+			PALETTE_FLASH_ADD(0, 15, 0);
+			multi_send_flags(Player_num);
+			digi_play_sample_once(SOUND_HOSTAGE_RESCUED, F1_0);
+			add_points_to_score(5);
+		}
+	}
 
 	if ( (segp) && (seg2p->special==SEGMENT_IS_FUELCEN) )	{
 		fix amount;

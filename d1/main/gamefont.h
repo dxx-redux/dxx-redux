@@ -48,6 +48,7 @@ extern float FNTScaleX, FNTScaleY;
 
 // add (scaled) spacing to given font coordinate
 #define FSPACX(x)	((float)((x)*(FNTScaleX*(GAME_FONT->ft_w/7))))
+#define FSPACX2(x)	((float)((x)*(FNTScaleX*(MEDIUM2_FONT->ft_w/7))))
 #define FSPACY(y)	((float)((y)*(FNTScaleY*(GAME_FONT->ft_h/5))))
 #define LINE_SPACING    ((float)(FNTScaleY*(grd_curcanv->cv_font->ft_h+(GAME_FONT->ft_h/5))))
 

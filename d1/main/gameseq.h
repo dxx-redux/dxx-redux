@@ -112,4 +112,12 @@ extern int NumNetPlayerPositions;
 
 void bash_to_shield(int, char *);
 
+// CTF
+int ctf_game_on(void);
+int ctf_home_spawn(int pnum, int start_num);
+void ctf_assign_home_starts(int *locations);
+int ctf_team_color(int team, int for_everyone);
+void ctf_respawn_flag(int key_id);
+int ctf_return_flags(int pnum);
+
 #endif /* _GAMESEQ_H */

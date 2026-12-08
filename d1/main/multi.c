@@ -77,6 +77,7 @@ void multi_reset_object_texture(object *objp);
 void drop_player_eggs(object *playerobj); // from collide.c
 void drop_player_eggs_remote(object *playerobj, ubyte remote); // from collide.c
 void multi_do_heartbeat(const ubyte *buf);
+static void multi_do_flags(const ubyte *buf);
 void multi_send_heartbeat();
 void multi_do_kill_goal_counts(const ubyte *buf);
 void multi_powcap_cap_objects();
@@ -1044,7 +1045,7 @@ multi_sort_kill_list(void)
 
 	for (i = 0; i < MAX_PLAYERS; i++)
 	{
-		if ((Game_mode & GM_MULTI_COOP) || (Game_mode & GM_MULTI_ROBOTS))
+		if ((Game_mode & GM_MULTI_COOP) || (Game_mode & GM_MULTI_ROBOTS) || ctf_game_on())
 			kills[i] = Players[i].score;
 		else
 			kills[i] = Players[i].net_kills_total;
@@ -1350,6 +1351,60 @@ void multi_do_protocol_frame(int force, int listen)
 	}
 }
 
+int ctf_flag_carried(int key_flag)
+{
+	for (int i = 0; i < N_players; i++)
+		if (Players[i].connected == CONNECT_PLAYING && (Players[i].flags & key_flag))
+			return 1;
+	return 0;
+}
+
+static void ctf_remove_flag(int objnum)
+{
+	if (Network_send_objects && multi_objnum_is_past(objnum))
+		Network_send_objnum = -1;
+	Objects[objnum].flags |= OF_SHOULD_BE_DEAD;
+}
+
+// Lag can deliver a flag's pickup before its respawn, leaving a copy behind. Keep one of each.
+static void ctf_remove_stale_flags(void)
+{
+	static int stale_signature[2];
+	static fix64 stale_since[2];
+	const int key_id[2] = { POW_KEY_BLUE, POW_KEY_RED };
+	const int key_flag[2] = { PLAYER_FLAGS_BLUE_KEY, PLAYER_FLAGS_RED_KEY };
+
+	for (int k = 0; k < 2; k++)
+	{
+		int newest = -1;
+
+		for (int i = 0; i <= Highest_object_index; i++)
+		{
+			if (Objects[i].type != OBJ_POWERUP || Objects[i].id != key_id[k] || (Objects[i].flags & OF_SHOULD_BE_DEAD))
+				continue;
+			if (newest < 0)
+				newest = i;
+			else if (Objects[i].signature > Objects[newest].signature)
+			{
+				ctf_remove_flag(newest);
+				newest = i;
+			}
+			else
+				ctf_remove_flag(i);
+		}
+
+		if (newest < 0 || !ctf_flag_carried(key_flag[k]))
+			stale_since[k] = 0;
+		else if (!stale_since[k] || stale_signature[k] != Objects[newest].signature)
+		{
+			stale_since[k] = timer_query();
+			stale_signature[k] = Objects[newest].signature;
+		}
+		else if (timer_query() - stale_since[k] > F1_0*3) // a respawn may arrive before the score does
+			ctf_remove_flag(newest);
+	}
+}
+
 void multi_do_frame(void)
 {
 	static int lasttime=0;
@@ -1361,6 +1416,9 @@ void multi_do_frame(void)
 		Int3();
 		return;
 	}
+
+	if (ctf_game_on())
+		ctf_remove_stale_flags();
 
 	if ((Game_mode & GM_NETWORK) && Netgame.PlayTimeAllowed && lasttime!=f2i (ThisLevelTime))
 	{
@@ -2060,7 +2118,7 @@ multi_do_death(int objnum)
 
 	objnum = objnum;
 
-	if (!(Game_mode & GM_MULTI_COOP))
+	if (!(Game_mode & GM_MULTI_COOP) && !ctf_game_on())
 	{
 		Players[Player_num].flags |= (PLAYER_FLAGS_RED_KEY | PLAYER_FLAGS_BLUE_KEY | PLAYER_FLAGS_GOLD_KEY);
 	}
@@ -2613,6 +2671,10 @@ void multi_disconnect_player(int pnum)
 		{
 			multi_make_player_ghost(pnum);
 			multi_strip_robots(pnum);
+
+			// CTF: a carrier who drops would take the flag with them
+			if (ctf_game_on() && multi_i_am_master() && ctf_return_flags(pnum))
+				multi_send_flags(pnum);
 		}
 
 		if (Newdemo_state == ND_STATE_RECORDING)
@@ -3876,7 +3938,7 @@ multi_send_score(void)
 	// synced.
 	int count = 0;
 
-	if ((Game_mode & GM_MULTI_COOP) || (Game_mode & GM_MULTI_ROBOTS)) {
+	if ((Game_mode & GM_MULTI_COOP) || (Game_mode & GM_MULTI_ROBOTS) || ctf_game_on()) {
 		multi_sort_kill_list();
 		multibuf[count] = MULTI_SCORE;                  count += 1;
 		multibuf[count] = Player_num;                           count += 1;
@@ -4093,7 +4155,7 @@ multi_prep_level(void)
 
 			}
 
-			if (!(Game_mode & GM_MULTI_COOP))
+			if (!(Game_mode & GM_MULTI_COOP) && !ctf_game_on())
 				if ((Objects[i].id >= POW_KEY_BLUE) && (Objects[i].id <= POW_KEY_GOLD))
 				{
 					Objects[i].id = POW_SHIELD_BOOST;
@@ -4180,7 +4242,7 @@ multi_prep_level(void)
 			if (Objects[i].type == OBJ_POWERUP)
 			{
 				if(Netgame.PrimaryDupFactor > 1) {
-					if(is_dupable_primary(Objects[i].id)) {
+					if(is_dupable_primary(Objects[i].id) && !powerup_is_static(Objects[i].id)) {
 						for(int dup = 0; dup < Netgame.PrimaryDupFactor - 1; dup++) {
 							objnum = obj_create(OBJ_POWERUP, Objects[i].id, Objects[i].segnum, &Objects[i].pos, &vmd_identity_matrix, Powerup_info[Objects[i].id].size, CT_POWERUP, MT_PHYSICS, RT_POWERUP);
 							// con_printf(CON_NORMAL, "Duped %d (%d) as %d\n", i, objnum, Objects[i].id); 							
@@ -4707,6 +4769,23 @@ void multi_send_repair(fix repair, fix shields, ubyte sourcetype)
 	multibuf[10] = sourcetype;
 
 	multi_send_data_direct( multibuf, 11, multi_who_is_master(), 2);
+}
+
+void multi_send_flags(int pnum)
+{
+	if (is_observer()) { return; }
+
+	multibuf[0] = MULTI_FLAGS;
+	multibuf[1] = pnum;
+	PUT_INTEL_INT(multibuf + 2, Players[pnum].flags);
+
+	multi_send_data(multibuf, 6, 2);
+}
+
+static void multi_do_flags(const ubyte *buf)
+{
+	if (buf[1] != Player_num)
+		Players[buf[1]].flags = GET_INTEL_INT(buf + 2);
 }
 
 void multi_do_repair( const ubyte *buf )
@@ -5289,6 +5368,8 @@ multi_process_data(const ubyte *buf, int len)
 			multi_do_damage(buf); break;
 		case MULTI_REPAIR:
 			multi_do_repair(buf); break;
+		case MULTI_FLAGS:
+			if (!Endlevel_sequence) multi_do_flags(buf); break;
 		case MULTI_SHIP_STATUS:
 			multi_do_ship_status(buf); break;
 		case MULTI_CREATE_EXPLOSION2:

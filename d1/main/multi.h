@@ -125,6 +125,7 @@ extern int multi_protocol; // set and determinate used protocol
 	VALUE(MULTI_REPAIR               , 11)  \
 	VALUE(MULTI_SHIP_STATUS          , 29)  \
 	VALUE(MULTI_CREATE_EXPLOSION2    , 24)  \
+	VALUE(MULTI_FLAGS                , 6)	\
 	AFTER
 for_each_multiplayer_command(enum {, define_multiplayer_command, });
 
@@ -227,6 +228,7 @@ void multi_init_objects(void);
 void multi_show_player_list(void);
 void multi_do_protocol_frame(int force, int listen);
 void multi_do_frame(void);
+int ctf_flag_carried(int key_flag);
 
 void multi_send_fire(int laser_gun, int laser_level, int laser_flags, int laser_fired, short laser_track);
 void multi_send_destroy_controlcen(int objnum, int player);
@@ -245,6 +247,7 @@ void multi_send_controlcen_fire(vms_vector *to_target, int gun_num, int objnum);
 void multi_send_cloak(void);
 void multi_send_decloak(void);
 void multi_send_invuln(void);
+void multi_send_flags(int pnum);
 void multi_send_create_powerup(int powerup_type, int segnum, int objnum, vms_vector *pos);
 void multi_send_play_sound(int sound_num, fix volume);
 void multi_send_audio_taunt(int taunt_num);
@@ -500,6 +503,13 @@ typedef struct netgame_info
 #endif
 	ubyte						RetroProtocol;
 	ubyte						RespawnConcs; 
+	ubyte						CTF;
+	ubyte						StaticPowerups;
+	ubyte						StaticFusion;
+	ubyte						StaticSpread;
+	ubyte						StaticVulcan;
+	ubyte						StaticPlasma;
+	ubyte						StaticLasers;
 	ubyte						AllowColoredLighting;
 	ubyte						FairColors;	
 	ubyte						BlackAndWhitePyros;
