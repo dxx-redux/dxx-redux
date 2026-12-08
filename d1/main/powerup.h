@@ -113,6 +113,12 @@ extern int may_create_powerup(int powerup);
  */
 extern int powerup_type_info_read_n(powerup_type_info *pti, int n, PHYSFS_file *fp);
 
+// CTF: the keys double as flags; these remember where each one lives
+extern vms_vector blue_key_pos;
+extern int blue_key_seg;
+extern vms_vector red_key_pos;
+extern int red_key_seg;
+
 int powerup_is_static(int id);
 void reset_static_powerups_collected(void);
 

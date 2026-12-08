@@ -2531,6 +2531,12 @@ void net_udp_send_rejoin_sync(int player_num)
 	net_udp_send_game_info(UDP_sync_player.player.protocol.udp.addr, UPID_SYNC, 1, UDP_sync_player.token);
 	net_udp_send_door_updates();
 
+	// a new player has to be told who is carrying a flag
+	if (ctf_game_on())
+		for (i = 0; i < N_players; i++)
+			if (Players[i].flags & (PLAYER_FLAGS_BLUE_KEY | PLAYER_FLAGS_RED_KEY))
+				multi_send_flags(i);
+
 	return;
 }
 
@@ -3025,6 +3031,7 @@ void net_udp_send_game_info(struct _sockaddr sender_addr, ubyte info_upid, ubyte
 		buf[len] = Netgame.PacketLossPrevention;					len++;
 		buf[len] = Netgame.NoFriendlyFire;						len++;
 		buf[len] = Netgame.RetroProtocol;						len++;
+		buf[len] = Netgame.CTF;									len++;
 		buf[len] = Netgame.StaticPowerups; len++;
 		buf[len] = Netgame.StaticFusion; len++;
 		buf[len] = Netgame.StaticSpread; len++;
@@ -3264,6 +3271,7 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
 		Netgame.PacketLossPrevention = data[len];					len++;
 		Netgame.NoFriendlyFire = data[len];						len++;
 		Netgame.RetroProtocol = data[len];						len++; 
+		Netgame.CTF = data[len];							len++;
 		Netgame.StaticPowerups = data[len]; len++;
 		Netgame.StaticFusion = data[len]; len++;
 		Netgame.StaticSpread = data[len]; len++;
@@ -4203,10 +4211,24 @@ int net_udp_more_options_handler( newmenu *menu, d_event *event, void *userdata 
 typedef struct param_opt
 {
 	int start_game, load_preset, save_preset, name, level, mode, mode_end, moreopts;
-	int closed, refuse, maxnet, maxobs, obsdelay, obsmin, anarchy, team_anarchy, robot_anarchy, coop, bounty;
+	int closed, refuse, maxnet, maxobs, obsdelay, obsmin, anarchy, team_anarchy, robot_anarchy, coop, bounty, ctf;
 } param_opt;
 
 int net_udp_start_game(void);
+
+// CTF uses static weapons: picking CTF checks them, leaving it clears them
+static void net_udp_check_ctf_static_weapons(int on)
+{
+	Netgame.StaticFusion = on;
+	Netgame.StaticSpread = on;
+	Netgame.StaticVulcan = on;
+	Netgame.StaticPlasma = on;
+	Netgame.StaticLasers = on;
+	if (!on)
+		Netgame.StaticPowerups = 0;
+	else
+		Netgame.PrimaryDupFactor = 0;
+}
 
 int net_udp_game_param_handler( newmenu *menu, d_event *event, param_opt *opt )
 {
@@ -4216,7 +4238,7 @@ int net_udp_game_param_handler( newmenu *menu, d_event *event, param_opt *opt )
 	switch (event->type)
 	{
 		case EVENT_NEWMENU_CHANGED:
-			if (citem == opt->team_anarchy)
+			if (citem == opt->team_anarchy || citem == opt->ctf)
 			{
 				menus[opt->closed].value = 1;
 				menus[opt->closed-1].value = 0;
@@ -4312,10 +4334,13 @@ int net_udp_game_param_handler( newmenu *menu, d_event *event, param_opt *opt )
 
 			if ((citem >= opt->mode) && (citem <= opt->mode_end))
 			{
+				if (!Netgame.CTF != !menus[opt->ctf].value)
+					net_udp_check_ctf_static_weapons(menus[opt->ctf].value);
+				Netgame.CTF = menus[opt->ctf].value;
 				if ( menus[opt->anarchy].value )
 					Netgame.gamemode = NETGAME_ANARCHY;
 				
-				else if (menus[opt->team_anarchy].value) {
+				else if (menus[opt->team_anarchy].value || menus[opt->ctf].value) {
 					Netgame.gamemode = NETGAME_TEAM_ANARCHY;
 				}
 // 		 		else if (ANARCHY_ONLY_MISSION) {
@@ -4409,6 +4434,7 @@ void netgame_set_defaults(void)
 	Netgame.NoFriendlyFire = 0;
 	Netgame.RetroProtocol = 1;
 	Netgame.RespawnConcs = 0;
+	Netgame.CTF = 0;
 	Netgame.StaticPowerups = 0;
 	Netgame.StaticFusion = 0;
 	Netgame.StaticSpread = 0;
@@ -4569,6 +4595,10 @@ int net_udp_setup_game()
 
 	read_netgame_profile(&Netgame);
 
+	// a remembered CTF game shows its static weapons too
+	if (Netgame.CTF)
+		net_udp_check_ctf_static_weapons(1);
+
 	if (Netgame.gamemode == NETGAME_COOPERATIVE) // did we restore Coop as default? then fix max players right now!
 		Netgame.max_numplayers = 4;
 
@@ -4610,10 +4640,11 @@ int net_udp_setup_game()
 
 		opt.mode = optnum;
 		m[optnum].type = NM_TYPE_RADIO; m[optnum].text = TXT_ANARCHY; m[optnum].value=(Netgame.gamemode == NETGAME_ANARCHY); m[optnum].group=0; opt.anarchy=optnum; optnum++;
-		m[optnum].type = NM_TYPE_RADIO; m[optnum].text = TXT_TEAM_ANARCHY; m[optnum].value=(Netgame.gamemode == NETGAME_TEAM_ANARCHY); m[optnum].group=0; opt.team_anarchy=optnum; optnum++;
+		m[optnum].type = NM_TYPE_RADIO; m[optnum].text = TXT_TEAM_ANARCHY; m[optnum].value=(Netgame.gamemode == NETGAME_TEAM_ANARCHY && !Netgame.CTF); m[optnum].group=0; opt.team_anarchy=optnum; optnum++;
 		m[optnum].type = NM_TYPE_RADIO; m[optnum].text = TXT_ANARCHY_W_ROBOTS; m[optnum].value=(Netgame.gamemode == NETGAME_ROBOT_ANARCHY); m[optnum].group=0; opt.robot_anarchy=optnum; optnum++;
 		m[optnum].type = NM_TYPE_RADIO; m[optnum].text = TXT_COOPERATIVE; m[optnum].value=(Netgame.gamemode == NETGAME_COOPERATIVE); m[optnum].group=0; opt.coop=optnum; optnum++;
-		m[optnum].type = NM_TYPE_RADIO; m[optnum].text = "Bounty"; m[optnum].value = ( Netgame.gamemode & NETGAME_BOUNTY ); m[optnum].group = 0; opt.mode_end=opt.bounty=optnum; optnum++;
+		m[optnum].type = NM_TYPE_RADIO; m[optnum].text = "Bounty"; m[optnum].value = ( Netgame.gamemode & NETGAME_BOUNTY ); m[optnum].group = 0; opt.bounty=optnum; optnum++;
+		m[optnum].type = NM_TYPE_RADIO; m[optnum].text = "Capture the Flag"; m[optnum].value=(Netgame.CTF); m[optnum].group=0; opt.mode_end=opt.ctf=optnum; optnum++;
 
 		m[optnum].type = NM_TYPE_TEXT; m[optnum].text = ""; optnum++;
 
@@ -4702,7 +4733,7 @@ net_udp_set_game_mode(int gamemode, ubyte join_as_obs)
 	else if ( gamemode == NETGAME_TEAM_ANARCHY )
 	{
 		Game_mode = GM_NETWORK | GM_TEAM;
-		Show_kill_list = 3;
+		Show_kill_list = Netgame.CTF ? 1 : 3;
 	}
 	else if( gamemode == NETGAME_BOUNTY )
 		Game_mode = GM_NETWORK | GM_BOUNTY;
@@ -4902,6 +4933,8 @@ int net_udp_send_sync(void)
 			Netgame.locations[i]=np;
 		}
 	}
+	if (ctf_game_on())
+		ctf_assign_home_starts(Netgame.locations);
 
 	// Push current data into the sync packet
 

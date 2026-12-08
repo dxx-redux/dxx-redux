@@ -38,6 +38,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "laser.h"
 #include "scores.h"
 #include "multi.h"
+#include "gameseq.h"
 #include "newdemo.h"
 #ifdef EDITOR
 #include "gr.h"	//	for powerup outline drawing
@@ -235,6 +236,11 @@ int pick_up_vulcan_ammo(void)
 	return used;
 }
 
+vms_vector blue_key_pos;	// position of the blue flag
+int blue_key_seg;		// segment of the blue flag
+vms_vector red_key_pos;		// position of the red flag
+int red_key_seg;		// segment of the red flag
+
 // A static weapon stays in the level for everyone; each pickup works once per life
 int powerup_is_static(int id)
 {
@@ -392,6 +398,24 @@ int do_powerup(object *obj)
 			break;
 
 		case POW_KEY_BLUE:
+			blue_key_pos = obj->pos;
+			blue_key_seg = obj->segnum;
+			if (ctf_game_on())
+			{
+				if (get_team(Player_num) == TEAM_BLUE || ctf_flag_carried(PLAYER_FLAGS_BLUE_KEY))
+					break; // can't take your own team's flag
+				PALETTE_FLASH_ADD(0, 15, 0);
+				snprintf(Network_message, MAX_MESSAGE_LEN, "took the \x01%c%s\x01\x99 flag!",
+					ctf_team_color(TEAM_BLUE, 1), Netgame.team_name[TEAM_BLUE]);
+				Network_message_reciever = 100;
+				HUD_init_message(HM_MULTI, "\x01%cThe other team has been alerted!", ctf_team_color(get_team(Player_num), 0));
+				digi_play_sample(SOUND_CONTROL_CENTER_WARNING_SIREN, F1_0);
+				multi_send_play_sound(SOUND_CONTROL_CENTER_WARNING_SIREN, F1_0);
+				Players[Player_num].flags |= PLAYER_FLAGS_BLUE_KEY;
+				multi_send_flags(Player_num);
+				used = 1;
+				break;
+			}
 			if (Players[Player_num].flags & PLAYER_FLAGS_BLUE_KEY)
 				break;
 #ifdef NETWORK
@@ -410,6 +434,24 @@ int do_powerup(object *obj)
 
 			break;
 		case POW_KEY_RED:
+			red_key_pos = obj->pos;
+			red_key_seg = obj->segnum;
+			if (ctf_game_on())
+			{
+				if (get_team(Player_num) == TEAM_RED || ctf_flag_carried(PLAYER_FLAGS_RED_KEY))
+					break; // can't take your own team's flag
+				PALETTE_FLASH_ADD(0, 15, 0);
+				snprintf(Network_message, MAX_MESSAGE_LEN, "took the \x01%c%s\x01\x99 flag!",
+					ctf_team_color(TEAM_RED, 1), Netgame.team_name[TEAM_RED]);
+				Network_message_reciever = 100;
+				HUD_init_message(HM_MULTI, "\x01%cThe other team has been alerted!", ctf_team_color(get_team(Player_num), 0));
+				digi_play_sample(SOUND_CONTROL_CENTER_WARNING_SIREN, F1_0);
+				multi_send_play_sound(SOUND_CONTROL_CENTER_WARNING_SIREN, F1_0);
+				Players[Player_num].flags |= PLAYER_FLAGS_RED_KEY;
+				multi_send_flags(Player_num);
+				used = 1;
+				break;
+			}
 			if (Players[Player_num].flags & PLAYER_FLAGS_RED_KEY)
 				break;
 #ifdef NETWORK

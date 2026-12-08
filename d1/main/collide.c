@@ -57,6 +57,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "effects.h"
 #include "textures.h"
 #include "multi.h"
+#include "gameseq.h"
 #include "cntrlcen.h"
 #include "newdemo.h"
 #include "endlevel.h"
@@ -1182,6 +1183,44 @@ void drop_player_eggs(object *playerobj) {
 	drop_player_eggs_remote(playerobj, 0); 
 }
 
+// CTF: put a flag back at its home. The flag is announced on its own, so it must
+// not join, or fill up, the short list of objects sent along with a death.
+void ctf_respawn_flag(int key_id)
+{
+	int blue = key_id == POW_KEY_BLUE;
+	int seg = blue ? blue_key_seg : red_key_seg;
+	vms_vector *pos = blue ? &blue_key_pos : &red_key_pos;
+	int loc = Net_create_loc, first = Net_create_objnums[0];
+	int objnum;
+
+	Net_create_loc = 0;
+	objnum = drop_powerup(OBJ_POWERUP, key_id, 1, (vms_vector *)&vmd_zero_vector, pos, seg);
+	if (objnum >= 0)
+		multi_send_create_powerup(key_id, seg, objnum, pos);
+	Net_create_loc = loc;
+	Net_create_objnums[0] = first;
+}
+
+// send home whatever flag pnum is carrying; says whether there was one
+int ctf_return_flags(int pnum)
+{
+	int returned = 0;
+
+	if (Players[pnum].flags & PLAYER_FLAGS_BLUE_KEY)
+	{
+		Players[pnum].flags &= ~PLAYER_FLAGS_BLUE_KEY;
+		ctf_respawn_flag(POW_KEY_BLUE);
+		returned = 1;
+	}
+	if (Players[pnum].flags & PLAYER_FLAGS_RED_KEY)
+	{
+		Players[pnum].flags &= ~PLAYER_FLAGS_RED_KEY;
+		ctf_respawn_flag(POW_KEY_RED);
+		returned = 1;
+	}
+	return returned;
+}
+
 void drop_player_eggs_remote(object *playerobj, ubyte remote)
 {
 	if ((playerobj->type == OBJ_PLAYER) || (playerobj->type == OBJ_GHOST)) {
@@ -1294,6 +1333,14 @@ void drop_player_eggs_remote(object *playerobj, ubyte remote)
 			call_object_create_egg(playerobj, 1, OBJ_POWERUP, POW_ENERGY);
 		}
 	}
+	if (ctf_game_on() && ctf_return_flags(playerobj->id))
+	{
+		strcpy(Network_message, "has lost the flag!");
+		Network_message_reciever = 100;
+		digi_play_sample(SOUND_INVULNERABILITY_OFF, F1_0);
+		multi_send_play_sound(SOUND_INVULNERABILITY_OFF, F1_0);
+	}
+
 }
 
 

@@ -50,6 +50,8 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "multibot.h"
 
 #include "gameseq.h"
+#include "powerup.h"
+#include "gamefont.h"
 
 // The max number of fuel stations per mine.
 
@@ -557,6 +559,31 @@ void fuelcen_update_all()
 	}
 }
 
+void display_score_ctf(void)
+{
+	int score[2] = { 0, 0 };
+	int i, top;
+
+	if (ctf_game_on())
+	{
+		int xkeys = FSPACX2(1);
+		int ykeys = grd_curcanv->cv_bitmap.bm_h;
+
+		for (i = 0; i < N_players; i++)
+			score[get_team(i)] += Players[i].score;
+
+		// winning team will be scored on top - code fix: Sypwn
+		top = score[TEAM_RED] > score[TEAM_BLUE] ? TEAM_RED : TEAM_BLUE;
+		for (i = 0; i < 2; i++)
+		{
+			int team = i ? !top : top;
+
+			gr_printf(xkeys * 0.5, ykeys / (i ? 1.50 : 1.60), "\x01%c%s:\x01\x99 %d",
+				ctf_team_color(team, 0), Netgame.team_name[team], score[team]);
+		}
+	}
+}
+
 //-------------------------------------------------------------
 fix fuelcen_give_fuel(segment *segp, fix MaxAmountCanTake )
 {
@@ -566,6 +593,30 @@ fix fuelcen_give_fuel(segment *segp, fix MaxAmountCanTake )
 	Assert( segp != NULL );
 
 	PlayerSegment = segp;
+
+	if (ctf_game_on() && blue_key_seg == ConsoleObject->segnum && (Players[Player_num].flags & PLAYER_FLAGS_RED_KEY))
+	{
+		ctf_respawn_flag(POW_KEY_RED);
+		sprintf(Network_message, "has scored!");
+		Network_message_reciever = 100;
+		Players[Player_num].flags &= ~PLAYER_FLAGS_RED_KEY;
+		PALETTE_FLASH_ADD(0, 15, 0);
+		multi_send_flags(Player_num);
+		digi_play_sample_once(SOUND_HOSTAGE_RESCUED, F1_0);
+		add_points_to_score(5);
+	}
+
+	if (ctf_game_on() && red_key_seg == ConsoleObject->segnum && (Players[Player_num].flags & PLAYER_FLAGS_BLUE_KEY))
+	{
+		ctf_respawn_flag(POW_KEY_BLUE);
+		sprintf(Network_message, "has scored!");
+		Network_message_reciever = 100;
+		Players[Player_num].flags &= ~PLAYER_FLAGS_BLUE_KEY;
+		PALETTE_FLASH_ADD(0, 15, 0);
+		multi_send_flags(Player_num);
+		digi_play_sample_once(SOUND_HOSTAGE_RESCUED, F1_0);
+		add_points_to_score(5);
+	}
 
 	if ( (segp) && (segp->special==SEGMENT_IS_FUELCEN) )	{
 		fix amount;
