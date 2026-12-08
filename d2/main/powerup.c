@@ -258,6 +258,71 @@ extern char GetKeyValue(char);
 extern void check_to_use_primary(int);
 extern void multi_send_got_flag (char);
 
+// A static weapon stays in the level for everyone; each pickup works once per life
+int powerup_is_static(int id)
+{
+	if (!(Game_mode & GM_MULTI))
+		return 0;
+	switch (id)
+	{
+		case POW_LASER:
+		case POW_SUPER_LASER:
+		case POW_QUAD_FIRE:		return Netgame.StaticPowerups || Netgame.StaticLasers;
+		case POW_VULCAN_WEAPON:	return Netgame.StaticPowerups || Netgame.StaticVulcan;
+		case POW_SPREADFIRE_WEAPON:	return Netgame.StaticPowerups || Netgame.StaticSpread;
+		case POW_PLASMA_WEAPON:	return Netgame.StaticPowerups || Netgame.StaticPlasma;
+		case POW_FUSION_WEAPON:	return Netgame.StaticPowerups || Netgame.StaticFusion;
+		case POW_GAUSS_WEAPON:	return Netgame.StaticPowerups || Netgame.StaticGauss;
+		case POW_HELIX_WEAPON:	return Netgame.StaticPowerups || Netgame.StaticHelix;
+		case POW_PHOENIX_WEAPON:	return Netgame.StaticPowerups || Netgame.StaticPhoenix;
+		case POW_OMEGA_WEAPON:	return Netgame.StaticPowerups || Netgame.StaticOmega;
+		default:			return 0;
+	}
+}
+
+// pickups already used this life, by object
+#define MAX_STATIC_TAKEN	64
+static int Static_taken[MAX_STATIC_TAKEN];
+static unsigned int Static_weapons_taken;	// bit per powerup id below 32
+static unsigned int Static_weapons_taken_high;
+static int Num_static_lasers_taken;
+
+static int static_taken(object *obj)
+{
+	int i;
+
+	if (obj->id == POW_LASER || obj->id == POW_SUPER_LASER)
+	{
+		// every laser pickup upgrades once, so lasers can still climb
+		for (i = 0; i < Num_static_lasers_taken; i++)
+			if (Static_taken[i] == obj->signature)
+				return 1;
+		return 0;
+	}
+	if (obj->id < 32)
+		return (Static_weapons_taken >> obj->id) & 1;
+	return (Static_weapons_taken_high >> (obj->id - 32)) & 1;
+}
+
+static void static_take(object *obj)
+{
+	if (obj->id == POW_LASER || obj->id == POW_SUPER_LASER)
+	{
+		if (Num_static_lasers_taken < MAX_STATIC_TAKEN)
+			Static_taken[Num_static_lasers_taken++] = obj->signature;
+	}
+	else if (obj->id < 32)
+		Static_weapons_taken |= 1u << obj->id;
+	else
+		Static_weapons_taken_high |= 1u << (obj->id - 32);
+}
+
+void reset_static_powerups_collected(void)
+{
+	Static_weapons_taken = Static_weapons_taken_high = 0;
+	Num_static_lasers_taken = 0;
+}
+
 //	returns true if powerup consumed
 int do_powerup(object *obj)
 {
@@ -295,6 +360,9 @@ int do_powerup(object *obj)
 		}
 		*/
 	//}
+
+	if (powerup_is_static(obj->id) && obj->id != POW_QUAD_FIRE && static_taken(obj))
+		return 0;
 
 	switch (obj->id) {
 		case POW_EXTRA_LIFE:
@@ -430,6 +498,14 @@ int do_powerup(object *obj)
 		case	POW_GAUSS_WEAPON: {
 			int ammo = obj->ctype.powerup_info.count;
 
+			// static: everyone gets the same full load, and the object is never drained
+			if (powerup_is_static(obj->id)) {
+				used = pick_up_primary((obj->id==POW_VULCAN_WEAPON)?VULCAN_INDEX:GAUSS_INDEX);
+				if (pick_up_ammo(CLASS_PRIMARY, VULCAN_INDEX, VULCAN_WEAPON_AMMO_AMOUNT))
+					used = 1;
+				break;
+			}
+
 			used = pick_up_primary((obj->id==POW_VULCAN_WEAPON)?VULCAN_INDEX:GAUSS_INDEX);
 
 			//didn't get the weapon (because we already have it), but
@@ -491,7 +567,7 @@ int do_powerup(object *obj)
 		case	POW_OMEGA_WEAPON:
 			used = pick_up_primary(OMEGA_INDEX);
 			if (used)
-				Omega_charge = obj->ctype.powerup_info.count;
+				Omega_charge = powerup_is_static(obj->id) ? MAX_OMEGA_CHARGE : obj->ctype.powerup_info.count;
 			if (!used && !(Game_mode & GM_MULTI) )
 				used = pick_up_energy();
 			break;
@@ -737,6 +813,13 @@ int do_powerup(object *obj)
 //always say used, until physics problem (getting stuck on unused powerup)
 //is solved.  Note also the break statements above that are commented out
 //!!	used=1;
+
+	if (used && powerup_is_static(obj->id)) {
+		static_take(obj);
+		special_used = 1;
+		used = 0;
+		multi_send_ship_status();
+	}
 
 	if ((used || special_used) && Powerup_info[id].hit_sound  > -1 ) {
 		#ifdef NETWORK

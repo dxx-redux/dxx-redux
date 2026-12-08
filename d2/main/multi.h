@@ -579,6 +579,16 @@ typedef struct netgame_info
 	ubyte						AllowCustomModelsTextures;
 	ubyte						ReducedFlash;
 	ubyte						DisableGaussSplash;
+	ubyte						StaticPowerups;
+	ubyte						StaticFusion;
+	ubyte						StaticSpread;
+	ubyte						StaticVulcan;
+	ubyte						StaticPlasma;
+	ubyte						StaticLasers;
+	ubyte						StaticGauss;
+	ubyte						StaticHelix;
+	ubyte						StaticPhoenix;
+	ubyte						StaticOmega;
 	ubyte						team_color[2];
 	ubyte						RebalancedWeapons;
 	ubyte						NewSpawnAlgorithm;

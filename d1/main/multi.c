@@ -4180,7 +4180,7 @@ multi_prep_level(void)
 			if (Objects[i].type == OBJ_POWERUP)
 			{
 				if(Netgame.PrimaryDupFactor > 1) {
-					if(is_dupable_primary(Objects[i].id)) {
+					if(is_dupable_primary(Objects[i].id) && !powerup_is_static(Objects[i].id)) {
 						for(int dup = 0; dup < Netgame.PrimaryDupFactor - 1; dup++) {
 							objnum = obj_create(OBJ_POWERUP, Objects[i].id, Objects[i].segnum, &Objects[i].pos, &vmd_identity_matrix, Powerup_info[Objects[i].id].size, CT_POWERUP, MT_PHYSICS, RT_POWERUP);
 							// con_printf(CON_NORMAL, "Duped %d (%d) as %d\n", i, objnum, Objects[i].id); 							

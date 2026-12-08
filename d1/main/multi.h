@@ -500,6 +500,12 @@ typedef struct netgame_info
 #endif
 	ubyte						RetroProtocol;
 	ubyte						RespawnConcs; 
+	ubyte						StaticPowerups;
+	ubyte						StaticFusion;
+	ubyte						StaticSpread;
+	ubyte						StaticVulcan;
+	ubyte						StaticPlasma;
+	ubyte						StaticLasers;
 	ubyte						AllowColoredLighting;
 	ubyte						FairColors;	
 	ubyte						BlackAndWhitePyros;
