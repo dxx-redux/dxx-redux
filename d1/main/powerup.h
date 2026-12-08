@@ -113,5 +113,8 @@ extern int may_create_powerup(int powerup);
  */
 extern int powerup_type_info_read_n(powerup_type_info *pti, int n, PHYSFS_file *fp);
 
+int powerup_is_static(int id);
+void reset_static_powerups_collected(void);
+
 #endif /* _POWERUP_H */
 

@@ -1114,12 +1114,20 @@ void collide_player_and_player( object * player1, object * player2, vms_vector *
 	return;
 }
 
+// concussions are starting loadout; a static game leaves none lying around
+static int static_game(void)
+{
+	return (Game_mode & GM_MULTI) && (Netgame.StaticPowerups || Netgame.StaticFusion || Netgame.StaticSpread || Netgame.StaticVulcan || Netgame.StaticPlasma || Netgame.StaticLasers);
+}
+
 int maybe_drop_primary_weapon_egg(object *playerobj, int weapon_index)
 {
 	int weapon_flag = HAS_FLAG(weapon_index);
 	int powerup_num;
 
 	powerup_num = Primary_weapon_to_powerup[weapon_index];
+	if (powerup_is_static(powerup_num))
+		return -1;
 
 	if (Players[playerobj->id].primary_weapon_flags & weapon_flag)
 		return call_object_create_egg(playerobj, 1, OBJ_POWERUP, powerup_num);
@@ -1193,11 +1201,11 @@ void drop_player_eggs_remote(object *playerobj, ubyte remote)
 
 		//	If the player dies and he has powerful lasers, create the powerups here.
 
-		if (Players[pnum].laser_level >= 1)
+		if (Players[pnum].laser_level >= 1 && !powerup_is_static(POW_LASER))
 			call_object_create_egg(playerobj, Players[pnum].laser_level, OBJ_POWERUP, POW_LASER);	// Note: laser_level = 0 for laser level 1.
 
 		//	Drop quad laser if appropos
-		if (Players[pnum].flags & PLAYER_FLAGS_QUAD_LASERS)
+		if ((Players[pnum].flags & PLAYER_FLAGS_QUAD_LASERS) && !powerup_is_static(POW_QUAD_FIRE))
 			call_object_create_egg(playerobj, 1, OBJ_POWERUP, POW_QUAD_FIRE);
 
 		if (Players[pnum].flags & PLAYER_FLAGS_CLOAKED)
@@ -1233,16 +1241,20 @@ void drop_player_eggs_remote(object *playerobj, ubyte remote)
 		//	Drop the secondary weapons
 		//	Note, proximity weapon only comes in packets of 4.  So drop n/2, but a max of 3 (handled inside maybe_drop..)  Make sense?
 
-			maybe_drop_secondary_weapon_egg(playerobj, PROXIMITY_INDEX, (Players[playerobj->id].secondary_ammo[PROXIMITY_INDEX])/4);
+		maybe_drop_secondary_weapon_egg(playerobj, PROXIMITY_INDEX, (Players[playerobj->id].secondary_ammo[PROXIMITY_INDEX])/4);
 
 		maybe_drop_secondary_weapon_egg(playerobj, SMART_INDEX, Players[playerobj->id].secondary_ammo[SMART_INDEX]);
 		maybe_drop_secondary_weapon_egg(playerobj, MEGA_INDEX, Players[playerobj->id].secondary_ammo[MEGA_INDEX]);
 
 		//	Drop the player's missiles in packs of 1 and/or 4
 		drop_missile_1_or_4(playerobj,HOMING_INDEX, remote);
-		drop_missile_1_or_4(playerobj,CONCUSSION_INDEX, remote);
+		if (!static_game())
+			drop_missile_1_or_4(playerobj,CONCUSSION_INDEX, remote);
 
-		if( (! (Game_mode & GM_MULTI))  ||
+		// the static gun was left behind, so its ammo does not spill
+		if (powerup_is_static(POW_VULCAN_WEAPON))
+			;
+		else if( (! (Game_mode & GM_MULTI))  ||
 			  (  Game_mode & GM_MULTI_COOP)   ||
 			  ( Netgame.GaussAmmoStyle == GAUSS_STYLE_DEPLETING)) {
 			if (!(Players[playerobj->id].primary_weapon_flags & HAS_VULCAN_FLAG)) {

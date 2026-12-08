@@ -1452,6 +1452,18 @@ int read_netgame_settings_file(const char *filename, netgame_info *ng, int no_na
 				ng->NoFriendlyFire = strtol(value, NULL, 10);
 			else if (!strcmp(token, "RetroProtocol"))
 				ng->RetroProtocol = strtol(value, NULL, 10);
+			else if (!strcmp(token, "StaticPowerups"))
+				ng->StaticPowerups = strtol(value, NULL, 10);
+			else if (!strcmp(token, "StaticFusion"))
+				ng->StaticFusion = strtol(value, NULL, 10);
+			else if (!strcmp(token, "StaticSpread"))
+				ng->StaticSpread = strtol(value, NULL, 10);
+			else if (!strcmp(token, "StaticVulcan"))
+				ng->StaticVulcan = strtol(value, NULL, 10);
+			else if (!strcmp(token, "StaticPlasma"))
+				ng->StaticPlasma = strtol(value, NULL, 10);
+			else if (!strcmp(token, "StaticLasers"))
+				ng->StaticLasers = strtol(value, NULL, 10);
 			else if (!strcmp(token, "RespawnConcs"))
 				ng->RespawnConcs = strtol(value, NULL, 10);	
 			//else if (!strcmp(token, "DarkSmartBlobs"))
@@ -1538,6 +1550,12 @@ int write_netgame_settings_file(const char *filename, netgame_info *ng, int no_n
 	PHYSFSX_printf(file, "ShortPackets=%i\n", ng->ShortPackets);
 	PHYSFSX_printf(file, "NoFriendlyFire=%i\n", ng->NoFriendlyFire);
 	PHYSFSX_printf(file, "RetroProtocol=%i\n", ng->RetroProtocol);
+	PHYSFSX_printf(file, "StaticPowerups=%i\n", ng->StaticPowerups);
+	PHYSFSX_printf(file, "StaticFusion=%i\n", ng->StaticFusion);
+	PHYSFSX_printf(file, "StaticSpread=%i\n", ng->StaticSpread);
+	PHYSFSX_printf(file, "StaticVulcan=%i\n", ng->StaticVulcan);
+	PHYSFSX_printf(file, "StaticPlasma=%i\n", ng->StaticPlasma);
+	PHYSFSX_printf(file, "StaticLasers=%i\n", ng->StaticLasers);
 	PHYSFSX_printf(file, "RespawnConcs=%i\n", ng->RespawnConcs);
 	//PHYSFSX_printf(file, "DarkSmartBlobs=%i\n", ng->DarkSmartBlobs);
 	PHYSFSX_printf(file, "LowVulcan=%i\n", ng->LowVulcan);
