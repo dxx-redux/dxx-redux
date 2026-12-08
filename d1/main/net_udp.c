@@ -3042,6 +3042,9 @@ void net_udp_send_game_info(struct _sockaddr sender_addr, ubyte info_upid, ubyte
 		buf[len] = Netgame.RemoteHitSpark; len++;
 		buf[len] = Netgame.AllowCustomModelsTextures; len++;
 		buf[len] = Netgame.ReducedFlash; len++;
+		PUT_INTEL_INT(buf + len, Netgame.SpawnWeapons);	len += 4;
+		buf[len] = Netgame.SpawnLaserLevel; len++;
+		buf[len] = Netgame.BannedItemsVanish; len++;
 		buf[len] = Netgame.GaussAmmoStyle; len++;
 		buf[len] = Netgame.team_color[0];						len++;
 		buf[len] = Netgame.team_color[1];						len++;
@@ -3275,6 +3278,9 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
 		Netgame.RemoteHitSpark = data[len]; len++;
 		Netgame.AllowCustomModelsTextures = data[len]; len++;
 		Netgame.ReducedFlash = data[len]; len++;
+		Netgame.SpawnWeapons = GET_INTEL_INT(&(data[len]));	len += 4;
+		Netgame.SpawnLaserLevel = data[len]; len++;
+		Netgame.BannedItemsVanish = data[len]; len++;
 		Netgame.GaussAmmoStyle = data[len]; len++;
 		Netgame.team_color[0] = data[len];						len++;
 		Netgame.team_color[1] = data[len];						len++;
@@ -3780,6 +3786,7 @@ int net_udp_start_poll( newmenu *menu, d_event *event, void *userdata )
 static int opt_cinvul, opt_show_on_map;
 static int opt_show_on_map, opt_difficulty, opt_setpower, opt_playtime, opt_killgoal, opt_port, opt_packets, opt_shortpack, opt_show_names, opt_bright, opt_ffire, opt_retroproto, opt_respawnconcs, opt_allowcolor, opt_faircolors, opt_blackwhite;
 static int opt_primary_dup, opt_secondary_dup, opt_secondary_cap; 
+static int opt_spawn_weapons;
 static int opt_spawn_no_invul, opt_spawn_short_invul, opt_spawn_long_invul, opt_spawn_preview; 
 static int opt_spawn_algorithm;
 //static int opt_dark_smarts;
@@ -3797,7 +3804,7 @@ static int opt_tracker;
 
 void net_udp_set_power (void)
 {
-	newmenu_item m[MULTI_ALLOW_POWERUP_MAX];
+	newmenu_item m[MULTI_ALLOW_POWERUP_MAX + 1];
 	int i;
 
 	for (i = 0; i < MULTI_ALLOW_POWERUP_MAX; i++)
@@ -3805,15 +3812,72 @@ void net_udp_set_power (void)
 		m[i].type = NM_TYPE_CHECK; m[i].text = multi_allow_powerup_text[i]; m[i].value = (Netgame.AllowedItems >> i) & 1;
 	}
 
-	newmenu_do1( NULL, "Objects to allow", MULTI_ALLOW_POWERUP_MAX, m, NULL, NULL, 0 );
+	m[MULTI_ALLOW_POWERUP_MAX].type = NM_TYPE_CHECK;
+	m[MULTI_ALLOW_POWERUP_MAX].text = "Remove banned items (no shields)";
+	m[MULTI_ALLOW_POWERUP_MAX].value = Netgame.BannedItemsVanish;
+
+	newmenu_do1( NULL, "Objects to allow", MULTI_ALLOW_POWERUP_MAX + 1, m, NULL, NULL, 0 );
 
 	Netgame.AllowedItems &= ~NETFLAG_DOPOWERUP;
 	for (i = 0; i < MULTI_ALLOW_POWERUP_MAX; i++)
 		if (m[i].value)
 			Netgame.AllowedItems |= (1 << i);
+
+	// spawn weapons never appear in the mine, so keep them unchecked
+	Netgame.AllowedItems &= ~multi_spawn_netflags();
+	Netgame.BannedItemsVanish = m[MULTI_ALLOW_POWERUP_MAX].value;
 }
 
 int net_udp_more_options_handler( newmenu *menu, d_event *event, void *userdata );
+
+static int net_udp_spawn_weapons_handler(newmenu *menu, d_event *event, void *userdata)
+{
+	newmenu_item *m = newmenu_get_items(menu);
+
+	if (event->type == EVENT_NEWMENU_CHANGED && newmenu_get_citem(menu) == 0)
+		sprintf(m[0].text, "Laser level: %d", m[0].value + 1);
+
+	return 0;
+}
+
+static void net_udp_set_spawn_weapons(void)
+{
+	newmenu_item m[SPAWN_WEAPON_COUNT + 2];
+	char laser_text[40];
+	int i;
+	int old_netflags = multi_spawn_netflags();
+
+	// the slider holds the 0-based level, Netgame.SpawnLaserLevel the shown one
+	m[0].type = NM_TYPE_SLIDER; m[0].text = laser_text;
+	m[0].value = Netgame.SpawnLaserLevel ? min(Netgame.SpawnLaserLevel - 1, MAX_LASER_LEVEL) : 0;
+	m[0].min_value = 0; m[0].max_value = MAX_LASER_LEVEL;
+	snprintf(laser_text, sizeof(laser_text), "Laser level: %d", m[0].value + 1);
+
+	for (i = 0; i < SPAWN_WEAPON_COUNT; i++)
+	{
+		m[i + 1].type = NM_TYPE_CHECK;
+		m[i + 1].text = Spawn_weapons[i].name;
+		m[i + 1].value = (Netgame.SpawnWeapons >> i) & 1;
+	}
+
+	m[SPAWN_WEAPON_COUNT + 1].type = NM_TYPE_CHECK;
+	m[SPAWN_WEAPON_COUNT + 1].text = "Quad Lasers";
+	m[SPAWN_WEAPON_COUNT + 1].value = (Netgame.SpawnWeapons & SPAWN_QUADS_FLAG) != 0;
+
+	newmenu_do1(NULL, "Spawn with weapons", SPAWN_WEAPON_COUNT + 2, m, net_udp_spawn_weapons_handler, NULL, 0);
+
+	Netgame.SpawnLaserLevel = m[0].value + 1;
+	Netgame.SpawnWeapons = 0;
+	for (i = 0; i < SPAWN_WEAPON_COUNT; i++)
+		if (m[i + 1].value)
+			Netgame.SpawnWeapons |= 1 << i;
+	if (m[SPAWN_WEAPON_COUNT + 1].value)
+		Netgame.SpawnWeapons |= SPAWN_QUADS_FLAG;
+
+	// recheck what was deselected, uncheck what is now spawned with
+	Netgame.AllowedItems |= old_netflags;
+	Netgame.AllowedItems &= ~multi_spawn_netflags();
+}
 
 void net_udp_more_game_options ()
 {
@@ -3822,9 +3886,9 @@ void net_udp_more_game_options ()
 	char PrimDupText[80],SecDupText[80],SecCapText[80]; 
 	char HomingUpdateRateText[80];
 #ifdef USE_TRACKER
-	newmenu_item m[45];
+	newmenu_item m[46];
 #else
-	newmenu_item m[44];
+	newmenu_item m[45];
 #endif
 
 	snprintf(packstring,sizeof(char)*4,"%d",Netgame.PacketsPerSec);
@@ -3865,6 +3929,9 @@ void net_udp_more_game_options ()
 
 	opt_setpower = opt;
 	m[opt].type = NM_TYPE_MENU;  m[opt].text = "Set Objects allowed..."; opt++;
+
+	opt_spawn_weapons = opt;
+	m[opt].type = NM_TYPE_MENU;  m[opt].text = "Spawn With Weapons..."; opt++;
 
 	m[opt].type = NM_TYPE_TEXT; m[opt].text = ""; opt++;
 
@@ -3973,6 +4040,12 @@ menu:
 	i = newmenu_do1( NULL, "Advanced netgame options", opt, m, net_udp_more_options_handler, NULL, 0 );
 
 	Netgame.control_invul_time = m[opt_cinvul].value*5*F1_0*60;
+
+	if (i==opt_spawn_weapons)
+	{
+		net_udp_set_spawn_weapons();
+		goto menu;
+	}
 
 	if (i==opt_setpower)
 	{
@@ -4342,6 +4415,9 @@ void netgame_set_defaults(void)
 	Netgame.RemoteHitSpark = 0;
 	Netgame.AllowCustomModelsTextures = 0;
 	Netgame.ReducedFlash = 0;
+	Netgame.SpawnWeapons = 0;
+	Netgame.SpawnLaserLevel = 0;
+	Netgame.BannedItemsVanish = 0;
 	Netgame.GaussAmmoStyle = GAUSS_STYLE_DEPLETING;
 	Netgame.NewSpawnAlgorithm = 0;
 

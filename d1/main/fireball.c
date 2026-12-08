@@ -1043,6 +1043,13 @@ int egg_max_count(int type, int id) {
 //	Returns created object number.
 int call_object_create_egg(object *objp, int count, int type, int id)
 {
+#ifdef NETWORK
+	// with spawn weapons on, ships don't drop weapons, lasers, quads or ammo
+	if ((objp->type == OBJ_PLAYER || objp->type == OBJ_GHOST) && multi_spawn_with_enabled() &&
+		id != POW_SHIELD_BOOST && id != POW_ENERGY && id != POW_CLOAK)
+		return -1;
+#endif
+
 	if (count > 0) {
 		objp->contains_count = count;
 		objp->contains_type = type;

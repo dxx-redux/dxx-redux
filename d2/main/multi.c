@@ -3700,32 +3700,36 @@ void multi_powcap_adjust_remote_cap(int pnum)
 	if (!(Game_mode & GM_NETWORK))
 		return;
 
-	for (index=0;index<MAX_PRIMARY_WEAPONS;index++)
+	// weapons and quads are not dropped with spawn weapons on
+	if (!multi_spawn_with_enabled())
 	{
-		type=Primary_weapon_to_powerup[index];
-		if (Players[pnum].primary_weapon_flags & (1 << index))
-		    PowerupsInMine[(int)type]++;
+		for (index=0;index<MAX_PRIMARY_WEAPONS;index++)
+		{
+			type=Primary_weapon_to_powerup[index];
+			if (Players[pnum].primary_weapon_flags & (1 << index))
+			    PowerupsInMine[(int)type]++;
+		}
+
+		for (index=0;index<MAX_SECONDARY_WEAPONS;index++)
+		{
+			type=Secondary_weapon_to_powerup[index];
+
+			if ((Game_mode & GM_HOARD) && index==2)
+				continue;
+
+			if (index==2 || index==7) // PROX or SMARTMINES? Those bastards...
+				PowerupsInMine[(int)type]+=(Players[pnum].secondary_ammo[index]/4);
+			else
+				PowerupsInMine[(int)type]+=Players[pnum].secondary_ammo[index];
+
+		}
+
+		if (Players[pnum].laser_level > MAX_LASER_LEVEL)
+			PowerupsInMine[POW_SUPER_LASER]++;
+
+		if (Players[pnum].flags & PLAYER_FLAGS_QUAD_LASERS)
+			PowerupsInMine[POW_QUAD_FIRE]++;
 	}
-
-	for (index=0;index<MAX_SECONDARY_WEAPONS;index++)
-	{
-		type=Secondary_weapon_to_powerup[index];
-
-		if ((Game_mode & GM_HOARD) && index==2)
-			continue;
-
-		if (index==2 || index==7) // PROX or SMARTMINES? Those bastards...
-			PowerupsInMine[(int)type]+=(Players[pnum].secondary_ammo[index]/4);
-		else
-			PowerupsInMine[(int)type]+=Players[pnum].secondary_ammo[index];
-
-	}
-
-	if (Players[pnum].laser_level > MAX_LASER_LEVEL)
-		PowerupsInMine[POW_SUPER_LASER]++;
-
-	if (Players[pnum].flags & PLAYER_FLAGS_QUAD_LASERS)
-		PowerupsInMine[POW_QUAD_FIRE]++;
 
 	if (Players[pnum].flags & PLAYER_FLAGS_CLOAKED)
 		PowerupsInMine[POW_CLOAK]++;
@@ -4336,6 +4340,83 @@ int was_original_object(int i) {
 	return 0; 
 }
 
+const spawn_weapon Spawn_weapons[SPAWN_WEAPON_COUNT] = {
+	{ "Fusion Cannon", 0, FUSION_INDEX, 0, { POW_FUSION_WEAPON, -1 }, NETFLAG_DOFUSION },
+	{ "Vulcan Cannon", 0, VULCAN_INDEX, VULCAN_AMMO_MAX / 4, { POW_VULCAN_WEAPON, POW_VULCAN_AMMO }, NETFLAG_DOVULCAN | NETFLAG_DOVULCANAMMO },
+	{ "Plasma Cannon", 0, PLASMA_INDEX, 0, { POW_PLASMA_WEAPON, -1 }, NETFLAG_DOPLASMA },
+	{ "Spreadfire Cannon", 0, SPREADFIRE_INDEX, 0, { POW_SPREADFIRE_WEAPON, -1 }, NETFLAG_DOSPREAD },
+	{ "Homing Missiles", 1, HOMING_INDEX, 5, { POW_HOMING_AMMO_1, POW_HOMING_AMMO_4 }, NETFLAG_DOHOMING },
+	{ "Smart Missile", 1, SMART_INDEX, 1, { POW_SMARTBOMB_WEAPON, -1 }, NETFLAG_DOSMART },
+	{ "Proximity Bombs", 1, PROXIMITY_INDEX, 4, { POW_PROXIMITY_WEAPON, -1 }, NETFLAG_DOPROXIM },
+	{ "Mega Missile", 1, MEGA_INDEX, 1, { POW_MEGA_WEAPON, -1 }, NETFLAG_DOMEGA },
+	{ "Gauss Cannon", 0, GAUSS_INDEX, VULCAN_AMMO_MAX / 4, { POW_GAUSS_WEAPON, -1 }, NETFLAG_DOGAUSS },
+	{ "Helix Cannon", 0, HELIX_INDEX, 0, { POW_HELIX_WEAPON, -1 }, NETFLAG_DOHELIX },
+	{ "Phoenix Cannon", 0, PHOENIX_INDEX, 0, { POW_PHOENIX_WEAPON, -1 }, NETFLAG_DOPHOENIX },
+	{ "Omega Cannon", 0, OMEGA_INDEX, 0, { POW_OMEGA_WEAPON, -1 }, NETFLAG_DOOMEGA },
+	{ "Flash Missiles", 1, SMISSILE1_INDEX, 4, { POW_SMISSILE1_1, POW_SMISSILE1_4 }, NETFLAG_DOFLASH },
+	{ "Guided Missiles", 1, GUIDED_INDEX, 4, { POW_GUIDED_MISSILE_1, POW_GUIDED_MISSILE_4 }, NETFLAG_DOGUIDED },
+	{ "Smart Mines", 1, SMART_MINE_INDEX, 4, { POW_SMART_MINE, -1 }, NETFLAG_DOSMARTMINE },
+	{ "Mercury Missiles", 1, SMISSILE4_INDEX, 4, { POW_MERCURY_MISSILE_1, POW_MERCURY_MISSILE_4 }, NETFLAG_DOMERCURY },
+	{ "Earthshaker Missile", 1, SMISSILE5_INDEX, 1, { POW_EARTHSHAKER_MISSILE, -1 }, NETFLAG_DOSHAKER },
+};
+
+int multi_spawn_with_enabled(void)
+{
+	return (Game_mode & GM_MULTI) && (Netgame.SpawnWeapons || Netgame.SpawnLaserLevel > 1);
+}
+
+int multi_spawn_netflags(void)
+{
+	int i, flags = 0;
+
+	if (Netgame.SpawnLaserLevel > 1)
+		flags |= NETFLAG_DOLASER;
+
+	if (Netgame.SpawnLaserLevel > MAX_LASER_LEVEL + 1)
+		flags |= NETFLAG_DOSUPERLASER;
+
+	if (Netgame.SpawnWeapons & SPAWN_QUADS_FLAG)
+		flags |= NETFLAG_DOQUAD;
+
+	for (i = 0; i < SPAWN_WEAPON_COUNT; i++)
+		if (Netgame.SpawnWeapons & (1 << i))
+			flags |= Spawn_weapons[i].netflags;
+
+	return flags;
+}
+
+static void remove_banned_powerup(int i, char *reason)
+{
+	if (Netgame.BannedItemsVanish)
+	{
+		obj_delete(i);
+		Objects[i].id = POW_SHIELD_BOOST;	// so later checks don't match again
+	}
+	else
+		bash_to_shield(i, reason);
+}
+
+static int is_spawn_weapon_powerup(int id)
+{
+	int i;
+
+	if (Netgame.SpawnLaserLevel > 1 && id == POW_LASER)
+		return 1;
+
+	if (Netgame.SpawnLaserLevel > MAX_LASER_LEVEL + 1 && id == POW_SUPER_LASER)
+		return 1;
+
+	if ((Netgame.SpawnWeapons & SPAWN_QUADS_FLAG) && id == POW_QUAD_FIRE)
+		return 1;
+
+	for (i = 0; i < SPAWN_WEAPON_COUNT; i++)
+		if ((Netgame.SpawnWeapons & (1 << i)) &&
+			(id == Spawn_weapons[i].powerups[0] || id == Spawn_weapons[i].powerups[1]))
+			return 1;
+
+	return 0;
+}
+
 void multi_prep_level(void)
 {
 	// Do any special stuff to the level required for games
@@ -4471,95 +4552,97 @@ void multi_prep_level(void)
 			}
 
 			if (Objects[i].id == POW_AFTERBURNER && !(Netgame.AllowedItems & NETFLAG_DOAFTERBURNER))
-				bash_to_shield (i,"afterburner");
+				remove_banned_powerup(i,"afterburner");
 
 			if (Objects[i].id == POW_AFTERBURNER && Netgame.BornWithBurner)
-				bash_to_shield (i,"afterburner");
+				remove_banned_powerup(i,"afterburner");
 
+			if (is_spawn_weapon_powerup(Objects[i].id))
+				remove_banned_powerup(i,"spawn weapon");
 			if (Objects[i].id == POW_FUSION_WEAPON && !(Netgame.AllowedItems & NETFLAG_DOFUSION))
-				bash_to_shield (i,"fusion");
+				remove_banned_powerup(i,"fusion");
 			if (Objects[i].id == POW_PHOENIX_WEAPON && !(Netgame.AllowedItems & NETFLAG_DOPHOENIX))
-				bash_to_shield (i,"phoenix");
+				remove_banned_powerup(i,"phoenix");
 
 			if (Objects[i].id == POW_HELIX_WEAPON && !(Netgame.AllowedItems & NETFLAG_DOHELIX))
-				bash_to_shield (i,"helix");
+				remove_banned_powerup(i,"helix");
 
 			if (Objects[i].id == POW_MEGA_WEAPON && !(Netgame.AllowedItems & NETFLAG_DOMEGA))
-				bash_to_shield (i,"mega");
+				remove_banned_powerup(i,"mega");
 
 			if (Objects[i].id == POW_SMARTBOMB_WEAPON && !(Netgame.AllowedItems & NETFLAG_DOSMART))
-				bash_to_shield (i,"smartmissile");
+				remove_banned_powerup(i,"smartmissile");
 
 			if (Objects[i].id == POW_GAUSS_WEAPON && Netgame.LowVulcan)
 				Objects[i].ctype.powerup_info.count = VULCAN_WEAPON_AMMO_AMOUNT/2; //1250
 
 			if (Objects[i].id == POW_GAUSS_WEAPON && !(Netgame.AllowedItems & NETFLAG_DOGAUSS))
-				bash_to_shield (i,"gauss");
+				remove_banned_powerup(i,"gauss");
 
 			if (Objects[i].id == POW_VULCAN_WEAPON && Netgame.LowVulcan)
 				Objects[i].ctype.powerup_info.count = VULCAN_WEAPON_AMMO_AMOUNT/2; //1250
 
 			if (Objects[i].id == POW_VULCAN_WEAPON && !(Netgame.AllowedItems & NETFLAG_DOVULCAN))
-				bash_to_shield (i,"vulcan");
+				remove_banned_powerup(i,"vulcan");
 
 			if (Objects[i].id == POW_PLASMA_WEAPON && !(Netgame.AllowedItems & NETFLAG_DOPLASMA))
-				bash_to_shield (i,"plasma");
+				remove_banned_powerup(i,"plasma");
 
 			if (Objects[i].id == POW_OMEGA_WEAPON && !(Netgame.AllowedItems & NETFLAG_DOOMEGA))
-				bash_to_shield (i,"omega");
+				remove_banned_powerup(i,"omega");
 
 			if (Objects[i].id == POW_SUPER_LASER && !(Netgame.AllowedItems & NETFLAG_DOSUPERLASER))
-				bash_to_shield (i,"superlaser");
+				remove_banned_powerup(i,"superlaser");
 
 			if (Objects[i].id == POW_PROXIMITY_WEAPON && !(Netgame.AllowedItems & NETFLAG_DOPROXIM))
-				bash_to_shield (i,"proximity");
+				remove_banned_powerup(i,"proximity");
 
 			// Special: Make all proximity bombs into shields if in
 			// hoard mode because we use the proximity slot in the
 			// player struct to signify how many orbs the player has.
 
 			if (Objects[i].id == POW_PROXIMITY_WEAPON && (Game_mode & GM_HOARD))
-				bash_to_shield (i,"proximity");
+				remove_banned_powerup(i,"proximity");
 
 			if (Objects[i].id==POW_VULCAN_AMMO && 
 				( (!(Netgame.AllowedItems & NETFLAG_DOVULCANAMMO)) ||
 				  Netgame.LowVulcan 
 				)
 			   )	
-				bash_to_shield(i,"vulcan ammo");
+				remove_banned_powerup(i,"vulcan ammo");
 
 			if (Objects[i].id == POW_SPREADFIRE_WEAPON && !(Netgame.AllowedItems & NETFLAG_DOSPREAD))
-				bash_to_shield (i,"spread");
+				remove_banned_powerup(i,"spread");
 			if (Objects[i].id == POW_SMART_MINE && !(Netgame.AllowedItems & NETFLAG_DOSMARTMINE))
-				bash_to_shield (i,"smartmine");
+				remove_banned_powerup(i,"smartmine");
 			if (Objects[i].id == POW_SMISSILE1_1 && !(Netgame.AllowedItems & NETFLAG_DOFLASH))
-				bash_to_shield (i,"flash");
+				remove_banned_powerup(i,"flash");
 			if (Objects[i].id == POW_SMISSILE1_4 && !(Netgame.AllowedItems & NETFLAG_DOFLASH))
-				bash_to_shield (i,"flash");
+				remove_banned_powerup(i,"flash");
 			if (Objects[i].id == POW_GUIDED_MISSILE_1 && !(Netgame.AllowedItems & NETFLAG_DOGUIDED))
-				bash_to_shield (i,"guided");
+				remove_banned_powerup(i,"guided");
 			if (Objects[i].id == POW_GUIDED_MISSILE_4 && !(Netgame.AllowedItems & NETFLAG_DOGUIDED))
-				bash_to_shield (i,"guided");
+				remove_banned_powerup(i,"guided");
 			if (Objects[i].id == POW_EARTHSHAKER_MISSILE && !(Netgame.AllowedItems & NETFLAG_DOSHAKER))
-				bash_to_shield (i,"earth");
+				remove_banned_powerup(i,"earth");
 			if (Objects[i].id == POW_MERCURY_MISSILE_1 && !(Netgame.AllowedItems & NETFLAG_DOMERCURY))
-				bash_to_shield (i,"Mercury");
+				remove_banned_powerup(i,"Mercury");
 			if (Objects[i].id == POW_MERCURY_MISSILE_4 && !(Netgame.AllowedItems & NETFLAG_DOMERCURY))
-				bash_to_shield (i,"Mercury");
+				remove_banned_powerup(i,"Mercury");
 			if (Objects[i].id == POW_CONVERTER && !(Netgame.AllowedItems & NETFLAG_DOCONVERTER))
-				bash_to_shield (i,"Converter");
+				remove_banned_powerup(i,"Converter");
 			if (Objects[i].id == POW_AMMO_RACK && !(Netgame.AllowedItems & NETFLAG_DOAMMORACK))
-				bash_to_shield (i,"Ammo rack");
+				remove_banned_powerup(i,"Ammo rack");
 			if (Objects[i].id == POW_HEADLIGHT && !(Netgame.AllowedItems & NETFLAG_DOHEADLIGHT))
-				bash_to_shield (i,"Headlight");
+				remove_banned_powerup(i,"Headlight");
 			if (Objects[i].id == POW_LASER && !(Netgame.AllowedItems & NETFLAG_DOLASER))
-				bash_to_shield (i,"Laser powerup");
+				remove_banned_powerup(i,"Laser powerup");
 			if (Objects[i].id == POW_HOMING_AMMO_1 && !(Netgame.AllowedItems & NETFLAG_DOHOMING))
-				bash_to_shield (i,"Homing");
+				remove_banned_powerup(i,"Homing");
 			if (Objects[i].id == POW_HOMING_AMMO_4 && !(Netgame.AllowedItems & NETFLAG_DOHOMING))
-				bash_to_shield (i,"Homing");
+				remove_banned_powerup(i,"Homing");
 			if (Objects[i].id == POW_QUAD_FIRE && !(Netgame.AllowedItems & NETFLAG_DOQUAD))
-				bash_to_shield (i,"Quad Lasers");
+				remove_banned_powerup(i,"Quad Lasers");
 			if (Objects[i].id == POW_FLAG_BLUE && !(Game_mode & GM_CAPTURE))
 				bash_to_shield (i,"Blue flag");
 			if (Objects[i].id == POW_FLAG_RED && !(Game_mode & GM_CAPTURE))

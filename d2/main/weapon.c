@@ -1306,6 +1306,14 @@ void DropCurrentWeapon ()
 {
 	int objnum,ammo=0,seed;
 
+#ifdef NETWORK
+	if (multi_spawn_with_enabled())
+	{
+		HUD_init_message_literal(HM_DEFAULT, "Weapon drops are off in this game!");
+		return;
+	}
+#endif
+
 	if (num_objects >= MAX_USED_OBJECTS)
 		return;
 
@@ -1393,6 +1401,14 @@ void DropSecondaryWeapon ()
 	int objnum,seed;
 	ubyte weapon_drop_id=-1;
 	ushort sub_ammo=0;
+
+#ifdef NETWORK
+	if (multi_spawn_with_enabled())
+	{
+		HUD_init_message_literal(HM_DEFAULT, "Weapon drops are off in this game!");
+		return;
+	}
+#endif
 
 	if (num_objects >= MAX_USED_OBJECTS)
 		return;

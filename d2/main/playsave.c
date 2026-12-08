@@ -1329,6 +1329,12 @@ int read_netgame_settings_file(const char *filename, netgame_info *ng, int no_na
 				ng->ReducedFlash = strtol(value, NULL, 10);
 			else if (!strcmp(token, "DisableGaussSplash"))
 				ng->DisableGaussSplash = strtol(value, NULL, 10);
+			else if (!strcmp(token, "SpawnWeapons"))
+				ng->SpawnWeapons = strtol(value, NULL, 10);
+			else if (!strcmp(token, "SpawnLaserLevel"))
+				ng->SpawnLaserLevel = strtol(value, NULL, 10);
+			else if (!strcmp(token, "BannedItemsVanish"))
+				ng->BannedItemsVanish = strtol(value, NULL, 10);
 #ifdef USE_TRACKER
 			else if (!strcmp(token, "Tracker"))
 				ng->Tracker = strtol(value, NULL, 10);
@@ -1405,6 +1411,9 @@ int write_netgame_settings_file(const char *filename, netgame_info *ng, int no_n
 	PHYSFSX_printf(file, "AllowCustomModelsTextures=%i\n", ng->AllowCustomModelsTextures);
 	PHYSFSX_printf(file, "ReducedFlash=%i\n", ng->ReducedFlash);
 	PHYSFSX_printf(file, "DisableGaussSplash=%i\n", ng->DisableGaussSplash);
+	PHYSFSX_printf(file, "SpawnWeapons=%i\n", ng->SpawnWeapons);
+	PHYSFSX_printf(file, "SpawnLaserLevel=%i\n", ng->SpawnLaserLevel);
+	PHYSFSX_printf(file, "BannedItemsVanish=%i\n", ng->BannedItemsVanish);
 	
 #ifdef USE_TRACKER
 	PHYSFSX_printf(file, "Tracker=%i\n", ng->Tracker);
