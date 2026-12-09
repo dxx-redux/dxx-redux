@@ -106,6 +106,9 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "segment.h"
 #include "gameseg.h"
 #include "multibot.h"
+#ifdef USE_UDP
+#include "mswitch.h"
+#endif
 
 
 void StartNewLevelSecret(int level_num, int page_in_textures);
@@ -1359,7 +1362,12 @@ void AdvanceLevel(int secret_flag)
 
 	Assert(!secret_flag);
 
-	if (Current_level_num != Last_level) {
+	// The scores come between levels, not at a mission's end; but a mission switch ends the level wherever it is
+	if (Current_level_num != Last_level
+#ifdef USE_UDP
+	    || mswitch_ending()
+#endif
+	    ) {
 #ifdef NETWORK
 		if (Game_mode & GM_MULTI)
 			multi_endlevel_score();
@@ -1389,6 +1397,15 @@ void AdvanceLevel(int secret_flag)
 
 			return;
 		}
+#ifdef USE_UDP
+		// The host switched missions: its level, not the next one (nor the end of this mission).
+		if ((result = mswitch_advance_level()) >= 0)
+		{
+			if (result && Game_wind)
+				window_close(Game_wind); // couldn't load it, and left the game
+			return;
+		}
+#endif
 	}
 #endif
 
