@@ -18,6 +18,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <SDL.h>
+#include <SDL_thread.h>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -667,8 +669,9 @@ static void url_encode(const char *s, char *out, size_t outlen)
 }
 
 // The missions the site has for this netgame, most downloaded first. Returns how many (up to max), or -1
-// after telling the player what went wrong.
-static int find_missions(const char *mission_name, const ubyte *sha256, autodl_mission *found, int max)
+// after telling the player what went wrong. With err, nothing is shown (so it can run on another thread)
+// and what went wrong is written there instead.
+static int find_missions(const char *mission_name, const ubyte *sha256, autodl_mission *found, int max, char *err, size_t errlen)
 {
 	char url[512], name[64], hex[SHA256_DIGEST_LEN * 2 + 1], msg[160];
 	membuf mb = { NULL, 0, 0 };
@@ -685,20 +688,30 @@ static int find_missions(const char *mission_name, const ubyte *sha256, autodl_m
 	else
 		snprintf(url, sizeof(url), "%s/files?name=%s&game=%s", api_base, name, AUTODL_GAME);
 
-	snprintf(msg, sizeof(msg), "Looking for the mission on %s...", site_name);
-	show_boxed_message(msg, 0);
+	if (!err)
+	{
+		snprintf(msg, sizeof(msg), "Looking for the mission on %s...", site_name);
+		show_boxed_message(msg, 0);
+	}
 	status = http_get(url, membuf_sink, &mb, 20);
-	con_printf(CON_DEBUG, "Auto-download: GET %s: %d\n", url, status);
+	if (!err)
+		con_printf(CON_DEBUG, "Auto-download: GET %s: %d\n", url, status);
 	if (status == 429)
 	{
 		free(mb.data);
-		nm_messagebox(NULL, 1, TXT_OK, "%s is getting too many requests\nfrom your address. Try again\nin a minute.", site_name);
+		if (err)
+			snprintf(err, errlen, "%s is getting too many requests from your address", site_name);
+		else
+			nm_messagebox(NULL, 1, TXT_OK, "%s is getting too many requests\nfrom your address. Try again\nin a minute.", site_name);
 		return -1;
 	}
 	if (status != 200 || !mb.data || !jparse(mb.data, mb.len, &root))
 	{
 		free(mb.data);
-		nm_messagebox(NULL, 1, TXT_OK, "Couldn't reach %s to look for\nthe mission (%s).\nCheck your connection.", site_name, status ? "error" : "no answer");
+		if (err)
+			snprintf(err, errlen, "couldn't reach %s (%s)", site_name, status ? "error" : "no answer");
+		else
+			nm_messagebox(NULL, 1, TXT_OK, "Couldn't reach %s to look for\nthe mission (%s).\nCheck your connection.", site_name, status ? "error" : "no answer");
 		return -1;
 	}
 	free(mb.data);
@@ -871,31 +884,53 @@ static void unpack_dir(const char *dir, unpack *u, int depth)
 	PHYSFS_freeList(list);
 }
 
-// Downloads the mission and unpacks it into missions/dmdb/<id>/. 1 on success; otherwise 0, and
-// the player has been told why.
-static int install_mission(const autodl_mission *m)
+// Whether the game can download and unpack m: 0 if not, with the reason in why (a line of text ending
+// in a newline, then "Get it from <url>").
+static int can_install(const autodl_mission *m, char *why, size_t whylen)
 {
-	char ext[8], archive[PATH_MAX], real[PATH_MAX], dir[64], note[PATH_MAX];
-	download d;
-	unpack u;
-	int status;
-	PHYSFS_file *f;
+	char ext[8];
 
 	lower_ext(m->download_name, ext, sizeof(ext));
 	if (strcmp(ext, "zip") && strcmp(ext, "7z"))
 	{
-		nm_messagebox(NULL, 1, TXT_OK, "%s is a .%s file, which the\ngame can't unpack. Get it from\n%s", m->name, ext[0] ? ext : "?", m->url);
+		snprintf(why, whylen, "%s is a .%s file, which the\ngame can't unpack. Get it from\n%s", m->name, ext[0] ? ext : "?", m->url);
 		return 0;
 	}
 	if (m->download_size > MAX_DOWNLOAD_BYTES)
 	{
-		nm_messagebox(NULL, 1, TXT_OK, "%s is too big to download\nin the game. Get it from\n%s", m->name, m->url);
+		snprintf(why, whylen, "%s is too big to download\nin the game. Get it from\n%s", m->name, m->url);
 		return 0;
 	}
+	return 1;
+}
 
-	snprintf(dir, sizeof(dir), "%s/%d", AUTODL_DIR, m->id);
-	snprintf(archive, sizeof(archive), "%s/%d-download.%s", AUTODL_DIR, m->id, ext);
-	if (!PHYSFS_mkdir(dir) || !(d.f = PHYSFS_openWrite(archive)))
+// Where m's download is kept until it's unpacked (dir: where it's unpacked to). 0 if the folder can't be made.
+static int prepare_install(const autodl_mission *m, char *archive, size_t archivelen, char *dir, size_t dirlen)
+{
+	char ext[8];
+
+	lower_ext(m->download_name, ext, sizeof(ext));
+	snprintf(dir, dirlen, "%s/%d", AUTODL_DIR, m->id);
+	snprintf(archive, archivelen, "%s/%d-download.%s", AUTODL_DIR, m->id, ext);
+	return PHYSFS_mkdir(dir) != 0;
+}
+
+static int unpack_mission(const autodl_mission *m, const char *archive, const char *dir);
+
+// Downloads the mission and unpacks it into missions/dmdb/<id>/. 1 on success; otherwise 0, and
+// the player has been told why.
+static int install_mission(const autodl_mission *m)
+{
+	char archive[PATH_MAX], dir[64], why[512];
+	download d;
+	int status;
+
+	if (!can_install(m, why, sizeof(why)))
+	{
+		nm_messagebox(NULL, 1, TXT_OK, "%s", why);
+		return 0;
+	}
+	if (!prepare_install(m, archive, sizeof(archive), dir, sizeof(dir)) || !(d.f = PHYSFS_openWrite(archive)))
 	{
 		nm_messagebox(NULL, 1, TXT_OK, "Couldn't save the mission in\n%s.", AUTODL_DIR);
 		return 0;
@@ -913,6 +948,22 @@ static int install_mission(const autodl_mission *m)
 	}
 
 	show_boxed_message("Unpacking the mission...", 0);
+	if (!unpack_mission(m, archive, dir))
+	{
+		nm_messagebox(NULL, 1, TXT_OK, "The download of %s has no\nmission file the game can use.\nGet it from\n%s", m->name, m->url);
+		return 0;
+	}
+	return 1;
+}
+
+// Unpacks the downloaded archive (in the write directory) into dir, deletes it, and notes where the
+// mission came from. 1 if it held a mission file the game can use.
+static int unpack_mission(const autodl_mission *m, const char *archive, const char *dir)
+{
+	char real[PATH_MAX], note[PATH_MAX];
+	unpack u;
+	PHYSFS_file *f;
+
 	memset(&u, 0, sizeof(u));
 	snprintf(u.dest, sizeof(u.dest), "%s", dir);
 	PHYSFSX_getRealPath(archive, real);
@@ -925,10 +976,7 @@ static int install_mission(const autodl_mission *m)
 	con_printf(CON_NORMAL, "Auto-download: unpacked %d files of %s (%s) into %s\n", u.files, m->name, m->url, dir);
 
 	if (!u.missions)
-	{
-		nm_messagebox(NULL, 1, TXT_OK, "The download of %s has no\nmission file the game can use.\nGet it from\n%s", m->name, m->url);
 		return 0;
-	}
 
 	// Where it came from, for the player and for its authors' credit.
 	snprintf(note, sizeof(note), "%s/dmdb.txt", dir);
@@ -965,13 +1013,13 @@ int autodl_fetch_mission(const char *mission_name, const ubyte *sha256)
 	if (!mission_name || !mission_name[0] || !PHYSFS_getWriteDir() || !pick_site())
 		return 0;
 
-	count = find_missions(mission_name, sha256, found, MAX_CANDIDATES);
+	count = find_missions(mission_name, sha256, found, MAX_CANDIDATES, NULL, 0);
 	if (count == 0 && sha256 && !sha256_is_zero(sha256))
 	{
 		// The site doesn't have the host's exact HOG (it may have been repacked or edited): the missions
 		// with that name may still be it, and the level checksum check says if it isn't.
 		sha256 = NULL;
-		count = find_missions(mission_name, NULL, found, MAX_CANDIDATES);
+		count = find_missions(mission_name, NULL, found, MAX_CANDIDATES, NULL, 0);
 	}
 	if (count < 0)
 		return 0;
@@ -1013,6 +1061,204 @@ int autodl_fetch_mission(const char *mission_name, const ubyte *sha256)
 	}
 
 	return install_mission(&found[pick]);
+}
+
+/* ---------- in the background ---------- */
+
+// For a host's mission switch, the player keeps playing while the mission is found and downloaded: that
+// HTTP runs on a thread of its own, which writes the download with stdio (not PhysFS) and shows nothing.
+// Asking the player, and unpacking, are the main thread's (autodl_bg_*).
+
+static struct
+{
+	SDL_Thread *thread;
+	volatile int state;        // AUTODL_BG_*
+	volatile int cancel;
+	char mission_name[16];
+	ubyte sha256[SHA256_DIGEST_LEN];
+	autodl_mission m;
+	char archive[PATH_MAX], dir[64], real[PATH_MAX];
+	volatile long long got, total;
+	char error[512];
+} bg;
+
+static int bg_lookup_thread(void *unused)
+{
+	autodl_mission found[MAX_CANDIDATES];
+	int count;
+
+	(void)unused;
+	count = find_missions(bg.mission_name, bg.sha256, found, MAX_CANDIDATES, bg.error, sizeof(bg.error));
+	if (count == 0 && !sha256_is_zero(bg.sha256))
+		// Not the host's exact HOG: the most downloaded mission with that name (as autodl_fetch_mission).
+		count = find_missions(bg.mission_name, NULL, found, MAX_CANDIDATES, bg.error, sizeof(bg.error));
+	if (count < 0)
+		bg.state = AUTODL_BG_FAILED;
+	else if (count == 0)
+	{
+		snprintf(bg.error, sizeof(bg.error), "%s doesn't have it", site_name);
+		bg.state = AUTODL_BG_FAILED;
+	}
+	else if (!can_install(&found[0], bg.error, sizeof(bg.error)))
+		bg.state = AUTODL_BG_FAILED;
+	else
+	{
+		bg.m = found[0];
+		bg.state = AUTODL_BG_FOUND;
+	}
+	return 0;
+}
+
+typedef struct bg_file
+{
+	FILE *f;
+} bg_file;
+
+static int bg_file_sink(void *ud, const void *data, size_t len, long long total)
+{
+	bg_file *bf = ud;
+
+	if (bg.cancel || bg.got + (long long)len > MAX_DOWNLOAD_BYTES)
+		return 0;
+	if (fwrite(data, 1, len, bf->f) != len)
+		return 0;
+	bg.total = total;
+	bg.got += len;
+	return 1;
+}
+
+static int bg_download_thread(void *unused)
+{
+	bg_file bf;
+	int status = 0;
+
+	(void)unused;
+	if ((bf.f = fopen(bg.real, "wb")))
+	{
+		status = http_get(bg.m.download_url, bg_file_sink, &bf, 300);
+		if (fclose(bf.f))
+			status = 0;
+	}
+	if (status == 200 && !bg.cancel)
+		bg.state = AUTODL_BG_DOWNLOADED;
+	else
+	{
+		snprintf(bg.error, sizeof(bg.error), "the download of %s failed", bg.m.name);
+		bg.state = AUTODL_BG_FAILED;
+	}
+	return 0;
+}
+
+// Joins a thread that has finished its part.
+static void bg_reap(void)
+{
+	if (bg.thread && bg.state != AUTODL_BG_LOOKING && bg.state != AUTODL_BG_DOWNLOADING)
+	{
+		SDL_WaitThread(bg.thread, NULL);
+		bg.thread = NULL;
+	}
+}
+
+int autodl_bg_start(const char *mission_name, const ubyte *sha256)
+{
+	autodl_bg_cancel();
+	memset(&bg, 0, sizeof(bg));
+	if (!mission_name || !mission_name[0] || !PHYSFS_getWriteDir() || !pick_site())
+		return 0;
+	snprintf(bg.mission_name, sizeof(bg.mission_name), "%s", mission_name);
+	if (sha256)
+		memcpy(bg.sha256, sha256, SHA256_DIGEST_LEN);
+	bg.state = AUTODL_BG_LOOKING;
+	if (!(bg.thread = SDL_CreateThread(bg_lookup_thread, NULL)))
+	{
+		bg.state = AUTODL_BG_IDLE;
+		return 0;
+	}
+	return 1;
+}
+
+int autodl_bg_state(void)
+{
+	bg_reap();
+	return bg.state;
+}
+
+void autodl_bg_describe(char *out, size_t outlen)
+{
+	char size[32];
+
+	size_text(bg.m.download_size, size, sizeof(size));
+	snprintf(out, outlen, "%s has %s\nby %s%s%s (%s).", site_name, bg.m.name, bg.m.authors, bg.m.year[0] ? ", " : "", bg.m.year, size);
+}
+
+int autodl_bg_download(void)
+{
+	PHYSFS_file *f;
+
+	bg_reap();
+	if (bg.state != AUTODL_BG_FOUND)
+		return 0;
+	// The empty file is made with PhysFS so its real path is known; the thread writes it with stdio.
+	if (!prepare_install(&bg.m, bg.archive, sizeof(bg.archive), bg.dir, sizeof(bg.dir)) || !(f = PHYSFS_openWrite(bg.archive)))
+	{
+		snprintf(bg.error, sizeof(bg.error), "couldn't save the mission in %s", AUTODL_DIR);
+		bg.state = AUTODL_BG_FAILED;
+		return 0;
+	}
+	PHYSFS_close(f);
+	PHYSFSX_getRealPath(bg.archive, bg.real);
+	bg.got = 0;
+	bg.total = -1;
+	bg.state = AUTODL_BG_DOWNLOADING;
+	if (!(bg.thread = SDL_CreateThread(bg_download_thread, NULL)))
+	{
+		PHYSFS_delete(bg.archive);
+		snprintf(bg.error, sizeof(bg.error), "couldn't start the download");
+		bg.state = AUTODL_BG_FAILED;
+		return 0;
+	}
+	return 1;
+}
+
+void autodl_bg_progress(long long *got, long long *total)
+{
+	*got = bg.got;
+	*total = bg.total;
+}
+
+int autodl_bg_finish(void)
+{
+	bg_reap();
+	if (bg.state != AUTODL_BG_DOWNLOADED)
+		return 0;
+	if (!unpack_mission(&bg.m, bg.archive, bg.dir))
+	{
+		snprintf(bg.error, sizeof(bg.error), "the download of %s has no mission file the game can use", bg.m.name);
+		bg.state = AUTODL_BG_FAILED;
+		return 0;
+	}
+	bg.state = AUTODL_BG_DONE;
+	return 1;
+}
+
+const char *autodl_bg_error(void)
+{
+	return bg.error;
+}
+
+void autodl_bg_cancel(void)
+{
+	if (bg.thread)
+	{
+		// The lookup can't be stopped, but takes 20 seconds at most; a download stops at its next piece.
+		bg.cancel = 1;
+		SDL_WaitThread(bg.thread, NULL);
+		bg.thread = NULL;
+	}
+	if (bg.archive[0] && bg.state != AUTODL_BG_DONE)
+		PHYSFS_delete(bg.archive);
+	bg.archive[0] = 0;
+	bg.state = AUTODL_BG_IDLE;
 }
 
 #endif

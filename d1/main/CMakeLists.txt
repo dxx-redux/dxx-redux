@@ -96,6 +96,7 @@ endif()
 
 if(UDP)
     target_sources(d1x-redux PRIVATE net_udp.c)
+    target_sources(d1x-redux PRIVATE mswitch.c)
     if(AUTODL)
         target_sources(d1x-redux PRIVATE autodl.c)
         if(WIN32)

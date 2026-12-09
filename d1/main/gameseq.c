@@ -100,6 +100,9 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "segment.h"
 #include "gameseg.h"
 #include "multibot.h"
+#ifdef USE_UDP
+#include "mswitch.h"
+#endif
 
 void init_player_stats_new_ship(ubyte pnum);
 void copy_defaults_to_robot_all(void);
@@ -966,6 +969,11 @@ int AdvanceLevel(int secret_flag)
 		{
 			return (Current_level_num == Last_level);
 		}
+#ifdef USE_UDP
+		// The host switched missions: its level, not the next one (nor the end of this mission).
+		if ((result = mswitch_advance_level()) >= 0)
+			return result;
+#endif
 	}
 #endif
 

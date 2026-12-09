@@ -55,6 +55,7 @@
 #include "vers_id.h"
 #include "mission.h"
 #include "autodl.h"
+#include "mswitch.h"
 
 #ifdef _WIN32
 #include <Windows.h>
@@ -160,6 +161,7 @@ void net_udp_process_obs_quit(ubyte *data, int data_len, struct _sockaddr sender
 void net_udp_reset_connection_statuses(); 
 
 static void net_udp_broadcast_game_info(ubyte info_upid);
+static void net_udp_mswitch_process_status(ubyte *data, struct _sockaddr sender_addr);
 
 #define OBSERVER_DELAY 15
 #define MAX_OBS_MESSAGES (OBSERVER_DELAY*8*60)
@@ -234,6 +236,10 @@ char* msg_name(int type)
 			return "UPID_GAME_INFO_REQ";
 		case UPID_GAME_INFO:
 			return "UPID_GAME_INFO";
+		case UPID_MSWITCH_QUERY:
+			return "UPID_MSWITCH_QUERY";
+		case UPID_MSWITCH_STATUS:
+			return "UPID_MSWITCH_STATUS";
 		case UPID_GAME_INFO_LITE_REQ:
 			return "UPID_GAME_INFO_LITE_REQ";
 		case UPID_GAME_INFO_LITE:
@@ -871,21 +877,23 @@ int valid_sender(ubyte *data, int data_len, struct _sockaddr sender_addr) {
 		case UPID_SYNC: 
 		case UPID_OBJECT_DATA:
 		case UPID_PING: 
-		case UPID_ENDLEVEL_H: 
-		case UPID_REATTEMPT_DIRECT: 
+		case UPID_ENDLEVEL_H:
+		case UPID_REATTEMPT_DIRECT:
+		case UPID_MSWITCH_QUERY:
 			if(multi_i_am_master()) {
-				drop_rx_packet(data, "received by game master"); 
-				return 0; 
+				drop_rx_packet(data, "received by game master");
+				return 0;
 			}
 			break;
 
 		// Can only be received by master
-		case UPID_GAME_INFO_REQ: 
-		case UPID_GAME_INFO_LITE_REQ: 
-		case UPID_REQUEST: 
-		case UPID_QUIT_JOINING: 
-		case UPID_PONG: 
-		case UPID_ENDLEVEL_C: 
+		case UPID_GAME_INFO_REQ:
+		case UPID_GAME_INFO_LITE_REQ:
+		case UPID_REQUEST:
+		case UPID_QUIT_JOINING:
+		case UPID_PONG:
+		case UPID_ENDLEVEL_C:
+		case UPID_MSWITCH_STATUS:
 			if(! multi_i_am_master()) {
 				drop_rx_packet(data, "received by non-game master"); 
 				return 0; 				
@@ -910,8 +918,9 @@ int valid_ip(ubyte *data, int data_len, struct _sockaddr sender_addr) {
 		// case UPID_SYNC: 
 		// case UPID_OBJECT_DATA:
 		case UPID_PING: 
-		case UPID_ENDLEVEL_H: 
-		case UPID_REATTEMPT_DIRECT: 
+		case UPID_ENDLEVEL_H:
+		case UPID_REATTEMPT_DIRECT:
+		case UPID_MSWITCH_QUERY:
 			if(! is_master_ip(sender_addr)) {
 				drop_rx_packet(data, "sent from ip not belonging to game master"); 
 				return 0; 
@@ -941,6 +950,8 @@ int valid_size(ubyte *data, int data_len, struct _sockaddr sender_addr) {
 		case UPID_P2P_PING: 			if(data_len != UPID_P2P_PING_SIZE          )  { rv = 0; }  break;
 		case UPID_P2P_PONG: 			if(data_len != UPID_P2P_PONG_SIZE          )  { rv = 0; }  break;
 		case UPID_REATTEMPT_DIRECT: 	if(data_len != UPID_REATTEMPT_DIRECT_SIZE  )  { rv = 0; }  break;
+		case UPID_MSWITCH_QUERY:		if(data_len != UPID_MSWITCH_QUERY_SIZE     )  { rv = 0; }  break;
+		case UPID_MSWITCH_STATUS:		if(data_len != UPID_MSWITCH_STATUS_SIZE    )  { rv = 0; }  break;
 
 		// Special cases
 		case UPID_GAME_INFO:     		rv = 1; break; // Don't check, it varies
@@ -976,7 +987,9 @@ int valid_token(ubyte *data, int data_len, struct _sockaddr sender_addr) {
 		case UPID_P2P_PING: 
 		case UPID_P2P_PONG: 
 		case UPID_PROXY:
-		case UPID_REATTEMPT_DIRECT:		
+		case UPID_REATTEMPT_DIRECT:
+		case UPID_MSWITCH_QUERY:
+		case UPID_MSWITCH_STATUS:
 		// case UPID_SYNC: // Special case is handled in sync processing
 			rv = GET_INTEL_INT(data + 1) == netgame_token; 
 
@@ -1921,7 +1934,8 @@ void net_udp_welcome_player(UDP_sequence_packet *their)
 	// Don't accept new players if we're ending this level.  Its safe to
 	// ignore since they'll request again later
 
-	if ((Endlevel_sequence) || (Control_center_destroyed))
+	// Nor while the mission is about to change: they'd join the old one.
+	if ((Endlevel_sequence) || (Control_center_destroyed) || mswitch_busy())
 	{
 		net_log_comment("new player dumped due to endlevel sequence");
 		net_udp_dump_player(their->player.protocol.udp.addr, their->token, DUMP_ENDLEVEL);
@@ -3395,9 +3409,10 @@ void net_udp_process_packet(ubyte *data, struct _sockaddr sender_addr, int lengt
 			case UPID_MDATA_PNEEDACK:
             case UPID_OBSDATA:
             case UPID_OBSQUIT:
+			case UPID_MSWITCH_STATUS:
 				break;
 			default:
-				con_printf(CON_URGENT, "Dropped pid %s: observer sent disallowed packet.\n", msg_name(data[0])); 
+				con_printf(CON_URGENT, "Dropped pid %s: observer sent disallowed packet.\n", msg_name(data[0]));
 				return;
 		}
 	}
@@ -3562,7 +3577,20 @@ void net_udp_process_packet(ubyte *data, struct _sockaddr sender_addr, int lengt
 
 		case UPID_REATTEMPT_DIRECT:
 			net_udp_process_p2p_reattempt_direct( data, sender_addr, length);
-			break; 
+			break;
+
+		case UPID_MSWITCH_QUERY:
+			{
+				char mission[9];
+				memcpy(mission, data + 5, 8);
+				mission[8] = 0;
+				mswitch_got_query(mission, data + 14);
+			}
+			break;
+
+		case UPID_MSWITCH_STATUS:
+			net_udp_mswitch_process_status(data, sender_addr);
+			break;
 
 		default:
 			con_printf(CON_DEBUG, "unknown packet type received - type %i\n", data[0]);
@@ -5597,7 +5625,9 @@ void net_udp_do_frame(int force, int listen)
 		net_udp_resend_sync_due_to_packet_loss(); // This will resend to UDP_sync_player
 	}
 
-	if ((time>=last_endlevel_time+F1_0) && Control_center_destroyed)
+	// The scores screen lives on these (they also keep everyone from timing out there). A level ends with the reactor
+	// destroyed, but for a mission switch, which ends it as it stands
+	if ((time>=last_endlevel_time+F1_0) && (Control_center_destroyed || mswitch_ending()))
 	{
 		last_endlevel_time = time;
 		net_udp_send_endlevel_packet();
@@ -7698,6 +7728,75 @@ void net_udp_process_obs_quit(ubyte *data, int data_len, struct _sockaddr sender
 	memset(&Netgame.observers[obsnum], 0, sizeof(netplayer_info));
 	Netgame.numobservers--;
 	multi_send_obs_update(1, 0);
+}
+
+/* ---------- mission switch (see mswitch.c) ---------- */
+
+// Host: asks player pnum, or else observer obsnum, about switching to mission.
+void net_udp_mswitch_send_query(int pnum, int obsnum, const char *mission, const ubyte *sha256)
+{
+	ubyte buf[UPID_MSWITCH_QUERY_SIZE];
+
+	memset(buf, 0, sizeof(buf));
+	buf[0] = UPID_MSWITCH_QUERY;
+	PUT_INTEL_INT(buf + 1, netgame_token);
+	strncpy((char *)buf + 5, mission, 8);
+	memcpy(buf + 14, sha256, 32);
+	if (pnum >= 0)
+		net_udp_send_to_player(buf, sizeof(buf), pnum);
+	else
+		dxx_sendto(UDP_Socket[0], buf, sizeof(buf), 0, (struct sockaddr *)&Netgame.observers[obsnum].protocol.udp.addr, sizeof(struct _sockaddr));
+}
+
+// A player or observer tells the host how it stands (MSWITCH_*).
+void net_udp_mswitch_send_status(int status)
+{
+	ubyte buf[UPID_MSWITCH_STATUS_SIZE];
+
+	buf[0] = UPID_MSWITCH_STATUS;
+	PUT_INTEL_INT(buf + 1, netgame_token);
+	buf[5] = (ubyte)status;
+	dxx_sendto(UDP_Socket[0], buf, sizeof(buf), 0, (struct sockaddr *)&Netgame.players[0].protocol.udp.addr, sizeof(struct _sockaddr));
+}
+
+static void net_udp_mswitch_process_status(ubyte *data, struct _sockaddr sender_addr)
+{
+	int i;
+
+	for (i = 1; i < N_players; i++)
+		if (Players[i].connected != CONNECT_DISCONNECTED && is_same_addr(&Netgame.players[i].protocol.udp.addr, &sender_addr))
+		{
+			mswitch_got_status(i, -1, data[5]);
+			return;
+		}
+	for (i = 0; i < Netgame.max_numobservers; i++)
+		if (Netgame.observers[i].connected && is_same_addr(&Netgame.observers[i].protocol.udp.addr, &sender_addr))
+		{
+			mswitch_got_status(-1, i, data[5]);
+			return;
+		}
+	drop_rx_packet(data, "not received from any player or observer ip");
+}
+
+// Host: drops player pnum, or else observer obsnum, who can't follow the switch.
+void net_udp_mswitch_drop(int pnum, int obsnum)
+{
+	if (pnum >= 0)
+	{
+		net_udp_dump_player(Netgame.players[pnum].protocol.udp.addr, player_tokens[pnum], DUMP_KICKED);
+		return;
+	}
+	net_udp_dump_player(Netgame.observers[obsnum].protocol.udp.addr, 0, DUMP_KICKED);
+	memset(&Netgame.observers[obsnum], 0, sizeof(netplayer_info));
+	if (Netgame.numobservers)
+		Netgame.numobservers--;
+	multi_send_obs_update(1, 0);
+}
+
+// Host: the new mission is under way; tell whoever lists games.
+void net_udp_mswitch_switched(void)
+{
+	net_udp_broadcast_game_info(UPID_GAME_INFO_LITE);
 }
 
 #endif

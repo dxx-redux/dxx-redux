@@ -94,6 +94,13 @@ int load_mission_by_name (char *mission_name);
 // can find the same mission. All zeros for a built-in mission or one without a HOG.
 void mission_hog_sha256(ubyte *out);
 
+// Whether the mission named mission_name (as a netgame names it) is installed.
+int mission_is_installed(const char *mission_name);
+
+// For a host switching missions mid-game: lists the missions (anarchy_mode as select_mission) and calls
+// picked with the chosen one's name (as a netgame names it), title and HOG checksum. Loads nothing.
+void select_mission_to_switch(int anarchy_mode, void (*picked)(const char *filename, const char *title, const ubyte *sha256));
+
 //Handles creating and selecting from the mission list.
 //Returns 1 if a mission was loaded.
 int select_mission (int anarchy_mode, char *message, int (*when_selected)(void));
