@@ -55,7 +55,7 @@
 #include "vers_id.h"
 
 #ifdef _WIN32
-#include <Windows.h>
+#include <windows.h>
 #include <wincrypt.h>
 #endif
 
