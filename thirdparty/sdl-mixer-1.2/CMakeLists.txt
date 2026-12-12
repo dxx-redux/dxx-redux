@@ -39,30 +39,63 @@ add_library(sdl-mixer-1.2 ${SDL_MIXER_LIBTYPE}
 add_library(sdl-mixer-1.2::sdl-mixer-1.2 ALIAS sdl-mixer-1.2)
 
 find_package(SDL 1.2 REQUIRED)
+find_package(Threads REQUIRED)
 
-find_package(PkgConfig REQUIRED) 
-pkg_check_modules(OGG REQUIRED IMPORTED_TARGET ogg)
-#pkg_check_modules(VORBIS REQUIRED IMPORTED_TARGET vorbis)
-pkg_check_modules(VORBISFILE REQUIRED IMPORTED_TARGET vorbisfile)
-pkg_check_modules(FLAC REQUIRED IMPORTED_TARGET flac)
-pkg_check_modules(LIBMPG123 REQUIRED IMPORTED_TARGET libmpg123)
-pkg_check_modules(FLUIDSYNTH REQUIRED IMPORTED_TARGET fluidsynth)
+find_package(PkgConfig QUIET)
+
+# Prefer CMake package targets from fetch-deps.cmake, but support system codec
+# development packages that only provide pkg-config metadata.
+function(dxx_find_codec out_var cmake_package cmake_target pkg_var pkg_module)
+	find_package(${cmake_package} CONFIG QUIET)
+	if(TARGET ${cmake_target})
+		set(${out_var} ${cmake_target} PARENT_SCOPE)
+		return()
+	endif()
+	if(NOT PKG_CONFIG_FOUND)
+		find_package(PkgConfig REQUIRED)
+	endif()
+	pkg_check_modules(${pkg_var} REQUIRED IMPORTED_TARGET ${pkg_module})
+	set(${out_var} PkgConfig::${pkg_var} PARENT_SCOPE)
+endfunction()
+
+dxx_find_codec(SDL_MIXER_OGG Ogg Ogg::ogg OGG ogg)
+dxx_find_codec(SDL_MIXER_VORBISFILE Vorbis Vorbis::vorbisfile VORBISFILE vorbisfile)
+dxx_find_codec(SDL_MIXER_FLAC FLAC FLAC::FLAC FLAC flac)
+dxx_find_codec(SDL_MIXER_MPG123 mpg123 MPG123::libmpg123 LIBMPG123 libmpg123)
+
+# MIDI playback uses the native macOS implementation on Apple platforms.
+if(APPLE)
+	target_sources(sdl-mixer-1.2 PRIVATE
+		native_midi/native_midi_macosx.c)
+	target_include_directories(sdl-mixer-1.2 PRIVATE
+		native_midi)
+	target_compile_definitions(sdl-mixer-1.2 PRIVATE
+		MID_MUSIC USE_NATIVE_MIDI)
+	target_link_libraries(sdl-mixer-1.2 PUBLIC
+		"-framework AudioToolbox")
+elseif(NOT WIN32)
+	# FluidSynth is required on non-Windows, non-macOS platforms (a host
+	# FluidSynth must not leak into a cross build).
+	dxx_find_codec(SDL_MIXER_FLUIDSYNTH FluidSynth FluidSynth::libfluidsynth FLUIDSYNTH fluidsynth)
+endif()
 # The *_DYNAMIC macros (OGG_DYNAMIC, FLAC_DYNAMIC, MPG123_DYNAMIC,
 # FLUIDSYNTH_DYNAMIC) are intentionally not defined: the codec libraries below
 # are linked directly instead of being loaded with SDL_LoadObject().
 target_compile_definitions(sdl-mixer-1.2 PRIVATE
-	WAV_MUSIC OGG_MUSIC MP3_MUSIC FLAC_MUSIC
-	MID_MUSIC USE_FLUIDSYNTH_MIDI)
+	WAV_MUSIC OGG_MUSIC MP3_MUSIC FLAC_MUSIC)
+if(SDL_MIXER_FLUIDSYNTH)
+	target_compile_definitions(sdl-mixer-1.2 PRIVATE
+		MID_MUSIC USE_FLUIDSYNTH_MIDI)
+	target_link_libraries(sdl-mixer-1.2 PUBLIC ${SDL_MIXER_FLUIDSYNTH})
+endif()
 
 target_include_directories(sdl-mixer-1.2 PRIVATE ${SDL_INCLUDE_DIRS})
 target_link_libraries(sdl-mixer-1.2 PUBLIC
 	SDL::SDL
-	PkgConfig::OGG
-	#PkgConfig::VORBIS
-	PkgConfig::VORBISFILE
-	PkgConfig::FLAC
-	PkgConfig::LIBMPG123
-	PkgConfig::FLUIDSYNTH)
+	${SDL_MIXER_OGG}
+	${SDL_MIXER_VORBISFILE}
+	${SDL_MIXER_FLAC}
+	${SDL_MIXER_MPG123})
 
 #target_include_directories(
 #	sdl-mixer-1.2 PUBLIC

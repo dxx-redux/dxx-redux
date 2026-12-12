@@ -60,3 +60,6 @@ Thumbs.db
 *.app
 d*x-rebirth
 /*/out/install
+
+# fetch-deps.sh output
+thirdparty/deps/
