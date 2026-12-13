@@ -57,6 +57,7 @@ static struct
 	char mission[9];
 	ubyte sha256[SHA256_DIGEST_LEN];
 	int level;
+	int gamemode, difficulty;  // what the new level is played as (NETGAME_*, and the difficulty)
 	int ending;                // the level is being ended for the switch
 	int asking;                // the host is asking who can follow, or deciding
 	// host
@@ -109,7 +110,7 @@ int mswitch_ending(void)
 
 static void send_message(int phase)
 {
-	ubyte buf[3 + 9 + SHA256_DIGEST_LEN];
+	ubyte buf[3 + 9 + SHA256_DIGEST_LEN + 2];
 
 	memset(buf, 0, sizeof(buf));
 	buf[0] = MULTI_MISSION_SWITCH;
@@ -117,6 +118,8 @@ static void send_message(int phase)
 	buf[2] = (ubyte)ms.level;
 	memcpy(buf + 3, ms.mission, 8);
 	memcpy(buf + 12, ms.sha256, SHA256_DIGEST_LEN);
+	buf[44] = (ubyte)ms.gamemode;
+	buf[45] = (ubyte)ms.difficulty;
 	multi_send_data(buf, sizeof(buf), 2);
 	mswitch_do_message(buf); // and the host does as it says too
 }
@@ -165,12 +168,22 @@ void mswitch_do_message(const ubyte *buf)
 		memcpy(ms.mission, buf + 3, 8);
 		ms.mission[8] = 0;
 		memcpy(ms.sha256, buf + 12, SHA256_DIGEST_LEN);
+		ms.gamemode = buf[44];
+		ms.difficulty = buf[45];
 		ms.since = ms.last_note = timer_query();
 		if (multi_i_am_master())
 			return;
 
 		HUD_init_message(HM_MULTI, "%s is switching to mission %s, level %d", Players[multi_who_is_master()].callsign,
 			ms.mission[0] ? ms.mission : "Descent", ms.level); // the built-in mission's file has no name
+#ifdef NETGAME_HOARD
+		if ((ms.gamemode == NETGAME_HOARD || ms.gamemode == NETGAME_TEAM_HOARD) && !HoardEquipped())
+		{
+			HUD_init_message_literal(HM_MULTI, "The game becomes Hoard, which you don't have: you'll leave at the switch.");
+			ms.status = MSWITCH_CANT;
+		}
+		else
+#endif
 		if (mission_is_installed(ms.mission))
 			ms.status = MSWITCH_READY;
 #ifdef USE_AUTODL
@@ -319,6 +332,8 @@ static void host_picked(const char *filename, const char *title, const ubyte *sh
 	}
 
 	snprintf(text, sizeof(text), "Switch everyone to %s,\nlevel %d? This level ends now.", title, level);
+	if (net_udp_mswitch_gamemode() != Netgame.gamemode)
+		snprintf(text + strlen(text), sizeof(text) - strlen(text), "\n\nThe game becomes %s.", net_udp_gamemode_name(net_udp_mswitch_gamemode()));
 	if (getting[0])
 		snprintf(text + strlen(text), sizeof(text) - strlen(text), "\n\nThey'll download it first:\n%s", getting);
 	if (cant[0])
@@ -332,6 +347,8 @@ static void host_picked(const char *filename, const char *title, const ubyte *sh
 		return;
 	}
 	ms.asking = 0;
+	ms.gamemode = net_udp_mswitch_gamemode();
+	ms.difficulty = net_udp_mswitch_difficulty();
 
 	// Go: drop whoever can't follow, then tell everyone.
 	for (i = 1; i < N_players; i++)
@@ -356,7 +373,10 @@ void mswitch_host_menu(void)
 {
 	if (!mswitch_host_can_switch())
 		return;
-	select_mission_to_switch(!(Game_mode & GM_MULTI_COOP), host_picked);
+	// The game's settings first: its type decides which missions there are to pick from
+	if (!net_udp_mswitch_options() || !mswitch_host_can_switch())
+		return;
+	select_mission_to_switch(net_udp_mswitch_gamemode() != NETGAME_COOPERATIVE, host_picked);
 }
 
 // Host, while preparing: how many are still getting the mission.
@@ -558,13 +578,15 @@ int mswitch_advance_level(void)
 {
 	char mission[9];
 	ubyte sha256[SHA256_DIGEST_LEN];
-	int level, host = multi_i_am_master();
+	int level, gamemode, difficulty, host = multi_i_am_master();
 
 	if (ms.phase != MS_GO)
 		return -1;
 	snprintf(mission, sizeof(mission), "%s", ms.mission);
 	memcpy(sha256, ms.sha256, sizeof(sha256));
 	level = ms.level;
+	gamemode = ms.gamemode;
+	difficulty = ms.difficulty;
 	mswitch_reset();
 
 	if (!mission_is_installed(mission) || !load_mission_by_name(mission))
@@ -586,6 +608,22 @@ int mswitch_advance_level(void)
 		memcpy(Netgame.mission_sha256, sha256, sizeof(Netgame.mission_sha256));
 	Netgame.levelnum = level;
 	con_printf(CON_NORMAL, "Mission switch: now %s (%s), level %d\n", Current_mission_longname, mission, level);
+
+	// The host's new settings go into the game, and reach everyone with its sync for the level, as at any level's
+	// start. The game type and difficulty everyone takes now: the level loads with them (its robots stay or go).
+	if (host)
+		net_udp_mswitch_apply();
+	{
+		int observing = Game_mode & GM_OBSERVER;
+
+		Netgame.gamemode = gamemode;
+		Netgame.difficulty = Difficulty_level = difficulty;
+		net_udp_set_game_mode(gamemode, 0);
+		Game_mode |= observing;
+		if (Game_mode & GM_BOUNTY)
+			Bounty_target = 0; // the host, as at a game's start
+		con_printf(CON_NORMAL, "Mission switch: playing %s\n", net_udp_gamemode_name(gamemode));
+	}
 
 	StartNewLevel(level);
 	if (host)
