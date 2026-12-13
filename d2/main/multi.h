@@ -146,7 +146,7 @@ extern int multi_protocol; // set and determinate used protocol
 	VALUE(MULTI_REPAIR               , 11)  \
 	VALUE(MULTI_SHIP_STATUS          , 43)  \
 	VALUE(MULTI_CREATE_EXPLOSION2    , 24)  \
-	VALUE(MULTI_MISSION_SWITCH       , 3 + 9 + 32)	/* (ubyte phase, ubyte level, char mission[9], ubyte sha256[32]): see mswitch.c */	\
+	VALUE(MULTI_MISSION_SWITCH       , 3 + 9 + 32 + 2)	/* (ubyte phase, ubyte level, char mission[9], ubyte sha256[32], ubyte gamemode, ubyte difficulty): see mswitch.c */	\
 	AFTER
 for_each_multiplayer_command(enum {, define_multiplayer_command, });
 

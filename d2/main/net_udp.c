@@ -3883,6 +3883,12 @@ static int opt_disable_gauss_splash;
 static int opt_tracker;
 #endif
 
+// The settings the options screens below edit (advanced options, objects allowed, teams): the game's own when it's
+// set up, or a copy for a mission switch mid-game, put in place at the switch (net_udp_mswitch_options). Mid-game
+// they leave out what can't change during a game: the port, the tracker and the protocol.
+static netgame_info *opts_ng = &Netgame;
+static int opts_midgame;
+
 void net_udp_set_power (void)
 {
 	newmenu_item m[MULTI_ALLOW_POWERUP_MAX];
@@ -3890,15 +3896,15 @@ void net_udp_set_power (void)
 
 	for (i = 0; i < MULTI_ALLOW_POWERUP_MAX; i++)
 	{
-		m[i].type = NM_TYPE_CHECK; m[i].text = multi_allow_powerup_text[i]; m[i].value = (Netgame.AllowedItems >> i) & 1;
+		m[i].type = NM_TYPE_CHECK; m[i].text = multi_allow_powerup_text[i]; m[i].value = (opts_ng->AllowedItems >> i) & 1;
 	}
 
 	newmenu_do1( NULL, "Objects to allow", MULTI_ALLOW_POWERUP_MAX, m, NULL, NULL, 0 );
 
-	Netgame.AllowedItems &= ~NETFLAG_DOPOWERUP;
+	opts_ng->AllowedItems &= ~NETFLAG_DOPOWERUP;
 	for (i = 0; i < MULTI_ALLOW_POWERUP_MAX; i++)
 		if (m[i].value)
-			Netgame.AllowedItems |= (1 << i);
+			opts_ng->AllowedItems |= (1 << i);
 }
 
 int net_udp_more_options_handler( newmenu *menu, d_event *event, void *userdata );
@@ -3916,37 +3922,37 @@ void net_udp_more_game_options ()
 	newmenu_item m[50];
 #endif
 
-	snprintf(packstring,sizeof(char)*4,"%d",Netgame.PacketsPerSec);
+	snprintf(packstring,sizeof(char)*4,"%d",opts_ng->PacketsPerSec);
 	
 	opt_difficulty = opt;
-	m[opt].type = NM_TYPE_SLIDER; m[opt].value=Netgame.difficulty; m[opt].text=TXT_DIFFICULTY; m[opt].min_value=0; m[opt].max_value=(NDL-1); opt++;
+	m[opt].type = NM_TYPE_SLIDER; m[opt].value=opts_ng->difficulty; m[opt].text=TXT_DIFFICULTY; m[opt].min_value=0; m[opt].max_value=(NDL-1); opt++;
 
 	opt_cinvul = opt;
-	sprintf( srinvul, "%s: %d %s", TXT_REACTOR_LIFE, Netgame.control_invul_time/F1_0/60, TXT_MINUTES_ABBREV );
-	m[opt].type = NM_TYPE_SLIDER; m[opt].value=Netgame.control_invul_time/5/F1_0/60; m[opt].text= srinvul; m[opt].min_value=0; m[opt].max_value=10; opt++;
+	sprintf( srinvul, "%s: %d %s", TXT_REACTOR_LIFE, opts_ng->control_invul_time/F1_0/60, TXT_MINUTES_ABBREV );
+	m[opt].type = NM_TYPE_SLIDER; m[opt].value=opts_ng->control_invul_time/5/F1_0/60; m[opt].text= srinvul; m[opt].min_value=0; m[opt].max_value=10; opt++;
 
 	opt_playtime=opt;
-	sprintf( PlayText, "Max time: %d %s", Netgame.PlayTimeAllowed*5, TXT_MINUTES_ABBREV );
-	m[opt].type = NM_TYPE_SLIDER; m[opt].value=Netgame.PlayTimeAllowed; m[opt].text= PlayText; m[opt].min_value=0; m[opt].max_value=10; opt++;
+	sprintf( PlayText, "Max time: %d %s", opts_ng->PlayTimeAllowed*5, TXT_MINUTES_ABBREV );
+	m[opt].type = NM_TYPE_SLIDER; m[opt].value=opts_ng->PlayTimeAllowed; m[opt].text= PlayText; m[opt].min_value=0; m[opt].max_value=10; opt++;
 
 	opt_killgoal=opt;
-	sprintf( KillText, "Kill Goal: %d kills", Netgame.KillGoal*10);
-	m[opt].type = NM_TYPE_SLIDER; m[opt].value=Netgame.KillGoal; m[opt].text= KillText; m[opt].min_value=0; m[opt].max_value=10; opt++;
+	sprintf( KillText, "Kill Goal: %d kills", opts_ng->KillGoal*10);
+	m[opt].type = NM_TYPE_SLIDER; m[opt].value=opts_ng->KillGoal; m[opt].text= KillText; m[opt].min_value=0; m[opt].max_value=10; opt++;
 
 	opt_primary_dup=opt;
 	char xp[5];
-	sprintf(xp, "x%d", Netgame.PrimaryDupFactor); 
-	sprintf( PrimDupText, "Extra Primaries: %s", Netgame.PrimaryDupFactor < 2 ? "None" : xp);
-	m[opt].type = NM_TYPE_SLIDER; m[opt].value=Netgame.PrimaryDupFactor - 1; m[opt].text= PrimDupText; m[opt].min_value=0; m[opt].max_value=3; opt++;
+	sprintf(xp, "x%d", opts_ng->PrimaryDupFactor); 
+	sprintf( PrimDupText, "Extra Primaries: %s", opts_ng->PrimaryDupFactor < 2 ? "None" : xp);
+	m[opt].type = NM_TYPE_SLIDER; m[opt].value=opts_ng->PrimaryDupFactor - 1; m[opt].text= PrimDupText; m[opt].min_value=0; m[opt].max_value=3; opt++;
 
 	opt_secondary_dup=opt;
-	sprintf(xp, "x%d", Netgame.SecondaryDupFactor); 
-	sprintf( SecDupText, "Extra Secondaries: %s", Netgame.SecondaryDupFactor < 2 ? "None" : xp);
-	m[opt].type = NM_TYPE_SLIDER; m[opt].value=Netgame.SecondaryDupFactor - 1; m[opt].text= SecDupText; m[opt].min_value=0; m[opt].max_value=3; opt++;
+	sprintf(xp, "x%d", opts_ng->SecondaryDupFactor); 
+	sprintf( SecDupText, "Extra Secondaries: %s", opts_ng->SecondaryDupFactor < 2 ? "None" : xp);
+	m[opt].type = NM_TYPE_SLIDER; m[opt].value=opts_ng->SecondaryDupFactor - 1; m[opt].text= SecDupText; m[opt].min_value=0; m[opt].max_value=3; opt++;
 
 	opt_secondary_cap=opt;
-	sprintf( SecCapText, "Cap Secondaries: %s", Netgame.SecondaryCapFactor == 0 ? "Uncapped" : (Netgame.SecondaryCapFactor == 1 ? "Max Six" : "Max Two"));
-	m[opt].type = NM_TYPE_SLIDER; m[opt].value=Netgame.SecondaryCapFactor; m[opt].text= SecCapText; m[opt].min_value=0; m[opt].max_value=2; opt++;
+	sprintf( SecCapText, "Cap Secondaries: %s", opts_ng->SecondaryCapFactor == 0 ? "Uncapped" : (opts_ng->SecondaryCapFactor == 1 ? "Max Six" : "Max Two"));
+	m[opt].type = NM_TYPE_SLIDER; m[opt].value=opts_ng->SecondaryCapFactor; m[opt].text= SecCapText; m[opt].min_value=0; m[opt].max_value=2; opt++;
 
 	opt_setpower = opt;
 	m[opt].type = NM_TYPE_MENU;  m[opt].text = "Set Objects allowed..."; opt++;
@@ -3956,67 +3962,67 @@ void net_udp_more_game_options ()
 
 	m[opt].type = NM_TYPE_TEXT; m[opt].text = "Spawn Style"; opt++;
 	opt_spawn_no_invul = opt; 
-	m[opt].type = NM_TYPE_RADIO; m[opt].text = "No Invuln"; m[opt].value = Netgame.SpawnStyle == SPAWN_STYLE_NO_INVUL; m[opt].group = 0; opt++;
+	m[opt].type = NM_TYPE_RADIO; m[opt].text = "No Invuln"; m[opt].value = opts_ng->SpawnStyle == SPAWN_STYLE_NO_INVUL; m[opt].group = 0; opt++;
 	opt_spawn_short_invul = opt;
-	m[opt].type = NM_TYPE_RADIO; m[opt].text = "Half Second Invuln"; m[opt].value = Netgame.SpawnStyle == SPAWN_STYLE_SHORT_INVUL; m[opt].group = 0; opt++;
+	m[opt].type = NM_TYPE_RADIO; m[opt].text = "Half Second Invuln"; m[opt].value = opts_ng->SpawnStyle == SPAWN_STYLE_SHORT_INVUL; m[opt].group = 0; opt++;
 	opt_spawn_long_invul = opt;
-	m[opt].type = NM_TYPE_RADIO; m[opt].text = "Two Second Invuln"; m[opt].value = Netgame.SpawnStyle == SPAWN_STYLE_LONG_INVUL; m[opt].group = 0; opt++;
+	m[opt].type = NM_TYPE_RADIO; m[opt].text = "Two Second Invuln"; m[opt].value = opts_ng->SpawnStyle == SPAWN_STYLE_LONG_INVUL; m[opt].group = 0; opt++;
 	opt_spawn_preview = opt; 
-	m[opt].type = NM_TYPE_RADIO; m[opt].text = "Preview"; m[opt].value = Netgame.SpawnStyle == SPAWN_STYLE_PREVIEW; m[opt].group = 0; opt++;
+	m[opt].type = NM_TYPE_RADIO; m[opt].text = "Preview"; m[opt].value = opts_ng->SpawnStyle == SPAWN_STYLE_PREVIEW; m[opt].group = 0; opt++;
 	opt_spawn_algorithm = opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Use New Spawn Location Algorithm"; m[opt].value = Netgame.NewSpawnAlgorithm; opt++;
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Use New Spawn Location Algorithm"; m[opt].value = opts_ng->NewSpawnAlgorithm; opt++;
 		
 	m[opt].type = NM_TYPE_TEXT; m[opt].text = ""; opt++;
 
 	m[opt].type = NM_TYPE_TEXT; m[opt].text = "Gauss Ammo Style"; opt++;
 	opt_gauss_duplicating = opt; 
-	m[opt].type = NM_TYPE_RADIO; m[opt].text = "Original (Duplicating)"; m[opt].value = Netgame.GaussAmmoStyle == GAUSS_STYLE_DUPLICATING; m[opt].group = 1; opt++;
+	m[opt].type = NM_TYPE_RADIO; m[opt].text = "Original (Duplicating)"; m[opt].value = opts_ng->GaussAmmoStyle == GAUSS_STYLE_DUPLICATING; m[opt].group = 1; opt++;
 	opt_gauss_depleting = opt;
-	m[opt].type = NM_TYPE_RADIO; m[opt].text = "Depleting (D1)"; m[opt].value = Netgame.GaussAmmoStyle == GAUSS_STYLE_DEPLETING; m[opt].group = 1; opt++;
+	m[opt].type = NM_TYPE_RADIO; m[opt].text = "Depleting (D1)"; m[opt].value = opts_ng->GaussAmmoStyle == GAUSS_STYLE_DEPLETING; m[opt].group = 1; opt++;
 	opt_gauss_steady_recharge = opt;
-	m[opt].type = NM_TYPE_RADIO; m[opt].text = "Dropping Picked Up"; m[opt].value = Netgame.GaussAmmoStyle == GAUSS_STYLE_STEADY_RECHARGING; m[opt].group = 1; opt++;
+	m[opt].type = NM_TYPE_RADIO; m[opt].text = "Dropping Picked Up"; m[opt].value = opts_ng->GaussAmmoStyle == GAUSS_STYLE_STEADY_RECHARGING; m[opt].group = 1; opt++;
 	opt_gauss_steady_respawn = opt;
-	m[opt].type = NM_TYPE_RADIO; m[opt].text = "Respawning"; m[opt].value = Netgame.GaussAmmoStyle == GAUSS_STYLE_STEADY_RESPAWNING; m[opt].group = 1; opt++;
+	m[opt].type = NM_TYPE_RADIO; m[opt].text = "Respawning"; m[opt].value = opts_ng->GaussAmmoStyle == GAUSS_STYLE_STEADY_RESPAWNING; m[opt].group = 1; opt++;
 
 	m[opt].type = NM_TYPE_TEXT; m[opt].text = ""; opt++;
 
 	opt_low_vulcan = opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Low Vulcan Ammo"; m[opt].value = Netgame.LowVulcan; opt++;	
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Low Vulcan Ammo"; m[opt].value = opts_ng->LowVulcan; opt++;	
 
 	opt_ow = opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Original D1 Weapons"; m[opt].value = Netgame.OriginalD1Weapons; opt++;
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Original D1 Weapons"; m[opt].value = opts_ng->OriginalD1Weapons; opt++;
 
 	opt_rw = opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Rebalanced Weapons (beta)"; m[opt].value = Netgame.RebalancedWeapons; opt++;
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Rebalanced Weapons (beta)"; m[opt].value = opts_ng->RebalancedWeapons; opt++;
 
 
 	m[opt].type = NM_TYPE_TEXT; m[opt].text = ""; opt++;
 
 	opt_burner_spawn = opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Spawn With Burner"; m[opt].value=Netgame.BornWithBurner; opt++;	
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Spawn With Burner"; m[opt].value=opts_ng->BornWithBurner; opt++;	
 
 	opt_respawnconcs = opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Respawn Concussions"; m[opt].value = Netgame.RespawnConcs; opt++;	
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Respawn Concussions"; m[opt].value = opts_ng->RespawnConcs; opt++;	
 
 	opt_faircolors = opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "All Players Blue"; m[opt].value = Netgame.FairColors; opt++;		
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "All Players Blue"; m[opt].value = opts_ng->FairColors; opt++;		
 
 	opt_allowcolor = opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Allow Colored Dynamic Lighting"; m[opt].value = Netgame.AllowColoredLighting; opt++;	
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Allow Colored Dynamic Lighting"; m[opt].value = opts_ng->AllowColoredLighting; opt++;	
 
 	opt_allowprefcolor = opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Allow Players To Choose Their Colors"; m[opt].value = Netgame.AllowPreferredColors; opt++;	
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Allow Players To Choose Their Colors"; m[opt].value = opts_ng->AllowPreferredColors; opt++;	
 
 
 
 	//opt_dark_smarts = opt;
-	//m[opt].type = NM_TYPE_CHECK; m[opt].text = "Dark Smart Blobs"; m[opt].value = Netgame.DarkSmartBlobs; opt++;	
+	//m[opt].type = NM_TYPE_CHECK; m[opt].text = "Dark Smart Blobs"; m[opt].value = opts_ng->DarkSmartBlobs; opt++;	
 
 	opt_marker_view = opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Allow Marker camera views"; m[opt].value=Netgame.Allow_marker_view; opt++;
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Allow Marker camera views"; m[opt].value=opts_ng->Allow_marker_view; opt++;
 
 	opt_light = opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Indestructible lights"; m[opt].value=Netgame.AlwaysLighting; opt++;
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Indestructible lights"; m[opt].value=opts_ng->AlwaysLighting; opt++;
 
 	m[opt].type = NM_TYPE_TEXT; m[opt].text = ""; opt++;
 
@@ -4024,64 +4030,71 @@ void net_udp_more_game_options ()
 	opt_packets=opt;
 	m[opt].type = NM_TYPE_INPUT; m[opt].text=packstring; m[opt].text_len=2; opt++;
 
-	m[opt].type = NM_TYPE_TEXT; m[opt].text = "Network port"; opt++;
-	opt_port = opt;
-	m[opt].type = NM_TYPE_INPUT; m[opt].text = UDP_MyPort; m[opt].text_len=5; opt++;
+	opt_port = opt_retroproto = -1;
+#ifdef USE_TRACKER
+	opt_tracker = -1;
+#endif
+	if (!opts_midgame) // the network itself can't change mid-game
+	{
+		m[opt].type = NM_TYPE_TEXT; m[opt].text = "Network port"; opt++;
+		opt_port = opt;
+		m[opt].type = NM_TYPE_INPUT; m[opt].text = UDP_MyPort; m[opt].text_len=5; opt++;
 
 #ifdef USE_TRACKER
-	opt_tracker = opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Track this game"; m[opt].value = Netgame.Tracker; opt++;
+		opt_tracker = opt;
+		m[opt].type = NM_TYPE_CHECK; m[opt].text = "Track this game"; m[opt].value = opts_ng->Tracker; opt++;
 #endif
 
 
-	opt_retroproto = opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Retro Protocol (p2p, etc.)"; m[opt].value = Netgame.RetroProtocol; opt++;
+		opt_retroproto = opt;
+		m[opt].type = NM_TYPE_CHECK; m[opt].text = "Retro Protocol (p2p, etc.)"; m[opt].value = opts_ng->RetroProtocol; opt++;
+	}
 
 
 	m[opt].type = NM_TYPE_TEXT; m[opt].text = ""; opt++;	
 
 
 	opt_show_on_map=opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = TXT_SHOW_ON_MAP; m[opt].value=(Netgame.game_flags & NETGAME_FLAG_SHOW_MAP); opt_show_on_map=opt; opt++;
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = TXT_SHOW_ON_MAP; m[opt].value=(opts_ng->game_flags & NETGAME_FLAG_SHOW_MAP); opt_show_on_map=opt; opt++;
 
 	opt_bright = opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Bright player ships"; m[opt].value=Netgame.BrightPlayers; opt++;
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Bright player ships"; m[opt].value=opts_ng->BrightPlayers; opt++;
 
 	opt_show_names=opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Show enemy names on HUD"; m[opt].value=Netgame.ShowEnemyNames; opt++;
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Show enemy names on HUD"; m[opt].value=opts_ng->ShowEnemyNames; opt++;
 
 	opt_ffire=opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "No friendly fire (Team, Coop)"; m[opt].value=Netgame.NoFriendlyFire; opt++;
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "No friendly fire (Team, Coop)"; m[opt].value=opts_ng->NoFriendlyFire; opt++;
 
 
 	//opt_shortpack=opt;
-	//m[opt].type = NM_TYPE_CHECK; m[opt].text = "Short Packets (saves traffic)"; m[opt].value = Netgame.ShortPackets; opt++;
+	//m[opt].type = NM_TYPE_CHECK; m[opt].text = "Short Packets (saves traffic)"; m[opt].value = opts_ng->ShortPackets; opt++;
 
 	opt_blackwhite = opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Alternate Colors (Ships 6 and 7)"; m[opt].value = Netgame.BlackAndWhitePyros; opt++;	
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Alternate Colors (Ships 6 and 7)"; m[opt].value = opts_ng->BlackAndWhitePyros; opt++;	
 
 	opt_homing_update_rate=opt;
-	sprintf( HomingUpdateRateText, "Homing Update Rate: %d", Netgame.HomingUpdateRate);
-	m[opt].type = NM_TYPE_SLIDER; m[opt].value=max(0, Netgame.HomingUpdateRate - 20); m[opt].text= HomingUpdateRateText; m[opt].min_value=0; m[opt].max_value=10; opt++;
+	sprintf( HomingUpdateRateText, "Homing Update Rate: %d", opts_ng->HomingUpdateRate);
+	m[opt].type = NM_TYPE_SLIDER; m[opt].value=max(0, opts_ng->HomingUpdateRate - 20); m[opt].text= HomingUpdateRateText; m[opt].min_value=0; m[opt].max_value=10; opt++;
 
 	opt_remote_hit_spark=opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Only Show Confirmed Hit Sparks"; m[opt].value = Netgame.RemoteHitSpark; opt++;
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Only Show Confirmed Hit Sparks"; m[opt].value = opts_ng->RemoteHitSpark; opt++;
 
 	opt_allow_custom_models_textures=opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Allow custom models and textures"; m[opt].value = Netgame.AllowCustomModelsTextures; opt++;
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Allow custom models and textures"; m[opt].value = opts_ng->AllowCustomModelsTextures; opt++;
 
 	opt_reduced_flash=opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Reduced flash effects"; m[opt].value = Netgame.ReducedFlash; opt++;
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Reduced flash effects"; m[opt].value = opts_ng->ReducedFlash; opt++;
 
 	opt_disable_gauss_splash=opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Disable Gauss Splash"; m[opt].value = Netgame.DisableGaussSplash; opt++;
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Disable Gauss Splash"; m[opt].value = opts_ng->DisableGaussSplash; opt++;
 
 	Assert(opt <= SDL_arraysize(m));
 
 menu:
 	i = newmenu_do1( NULL, "Advanced netgame options", opt, m, net_udp_more_options_handler, NULL, 0 );
 
-	Netgame.control_invul_time = m[opt_cinvul].value*5*F1_0*60;
+	opts_ng->control_invul_time = m[opt_cinvul].value*5*F1_0*60;
 
 	if (i==opt_setpower)
 	{
@@ -4089,20 +4102,20 @@ menu:
 		goto menu;
 	}
 
-	Netgame.PacketsPerSec=atoi(packstring);
+	opts_ng->PacketsPerSec=atoi(packstring);
 	
-	if (Netgame.PacketsPerSec>30)
+	if (opts_ng->PacketsPerSec>30)
 	{
-		Netgame.PacketsPerSec=30;
+		opts_ng->PacketsPerSec=30;
 		nm_messagebox(TXT_ERROR, 1, TXT_OK, "Packet value out of range\nSetting value to 30");
 	}
 
-	if (Netgame.PacketsPerSec<10)
+	if (opts_ng->PacketsPerSec<10)
 	{
 		nm_messagebox(TXT_ERROR, 1, TXT_OK, "Packet value out of range\nSetting value to 10");
-		Netgame.PacketsPerSec=10;
+		opts_ng->PacketsPerSec=10;
 	}
-	Netgame.ShortPackets=m[opt_shortpack].value;
+	opts_ng->ShortPackets=m[opt_shortpack].value;
 
 	if ((atoi(UDP_MyPort)) < 0 ||(atoi(UDP_MyPort)) > 65535)
 	{
@@ -4110,38 +4123,42 @@ menu:
 		nm_messagebox(TXT_ERROR, 1, TXT_OK, "Illegal port");
 	}
 
-	Netgame.BornWithBurner = m[opt_burner_spawn].value;
-	Netgame.BrightPlayers=m[opt_bright].value;
-	Netgame.ShowEnemyNames=m[opt_show_names].value;
-	Netgame.Allow_marker_view=m[opt_marker_view].value;   
-	Netgame.AlwaysLighting=m[opt_light].value;     
-	Netgame.difficulty=Difficulty_level = m[opt_difficulty].value;
+	opts_ng->BornWithBurner = m[opt_burner_spawn].value;
+	opts_ng->BrightPlayers=m[opt_bright].value;
+	opts_ng->ShowEnemyNames=m[opt_show_names].value;
+	opts_ng->Allow_marker_view=m[opt_marker_view].value;   
+	opts_ng->AlwaysLighting=m[opt_light].value;     
+	opts_ng->difficulty = m[opt_difficulty].value;
+	if (!opts_midgame)
+		Difficulty_level = opts_ng->difficulty;
 	if (m[opt_show_on_map].value)
-		Netgame.game_flags |= NETGAME_FLAG_SHOW_MAP;
+		opts_ng->game_flags |= NETGAME_FLAG_SHOW_MAP;
 	else
-		Netgame.game_flags &= ~NETGAME_FLAG_SHOW_MAP;
-	Netgame.NoFriendlyFire = m[opt_ffire].value;
+		opts_ng->game_flags &= ~NETGAME_FLAG_SHOW_MAP;
+	opts_ng->NoFriendlyFire = m[opt_ffire].value;
 	
 #ifdef USE_TRACKER
-	Netgame.Tracker = m[opt_tracker].value;
+	if (opt_tracker >= 0)
+		opts_ng->Tracker = m[opt_tracker].value;
 #endif
 
-	Netgame.RetroProtocol = m[opt_retroproto].value;
-	Netgame.RespawnConcs  = m[opt_respawnconcs].value;
-	Netgame.AllowColoredLighting  = m[opt_allowcolor].value;
-	Netgame.FairColors  = m[opt_faircolors].value;
-	Netgame.BlackAndWhitePyros  = m[opt_blackwhite].value;	
-	//Netgame.DarkSmartBlobs = m[opt_dark_smarts].value;
-	Netgame.LowVulcan = m[opt_low_vulcan].value;
-	Netgame.AllowPreferredColors = m[opt_allowprefcolor].value;
-	Netgame.OriginalD1Weapons = m[opt_ow].value;
-	Netgame.HomingUpdateRate = m[opt_homing_update_rate].value + 20;
-	Netgame.RemoteHitSpark = m[opt_remote_hit_spark].value;
-	Netgame.AllowCustomModelsTextures = m[opt_allow_custom_models_textures].value;
-	Netgame.ReducedFlash = m[opt_reduced_flash].value;
-	Netgame.DisableGaussSplash = m[opt_disable_gauss_splash].value;
-	Netgame.RebalancedWeapons = m[opt_rw].value;
-	Netgame.NewSpawnAlgorithm = m[opt_spawn_algorithm].value;
+	if (opt_retroproto >= 0)
+		opts_ng->RetroProtocol = m[opt_retroproto].value;
+	opts_ng->RespawnConcs  = m[opt_respawnconcs].value;
+	opts_ng->AllowColoredLighting  = m[opt_allowcolor].value;
+	opts_ng->FairColors  = m[opt_faircolors].value;
+	opts_ng->BlackAndWhitePyros  = m[opt_blackwhite].value;	
+	//opts_ng->DarkSmartBlobs = m[opt_dark_smarts].value;
+	opts_ng->LowVulcan = m[opt_low_vulcan].value;
+	opts_ng->AllowPreferredColors = m[opt_allowprefcolor].value;
+	opts_ng->OriginalD1Weapons = m[opt_ow].value;
+	opts_ng->HomingUpdateRate = m[opt_homing_update_rate].value + 20;
+	opts_ng->RemoteHitSpark = m[opt_remote_hit_spark].value;
+	opts_ng->AllowCustomModelsTextures = m[opt_allow_custom_models_textures].value;
+	opts_ng->ReducedFlash = m[opt_reduced_flash].value;
+	opts_ng->DisableGaussSplash = m[opt_disable_gauss_splash].value;
+	opts_ng->RebalancedWeapons = m[opt_rw].value;
+	opts_ng->NewSpawnAlgorithm = m[opt_spawn_algorithm].value;
 }
 
 int net_udp_more_options_handler( newmenu *menu, d_event *event, void *userdata )
@@ -4156,73 +4173,73 @@ int net_udp_more_options_handler( newmenu *menu, d_event *event, void *userdata 
 				sprintf( menus[opt_cinvul].text, "%s: %d %s", TXT_REACTOR_LIFE, menus[opt_cinvul].value*5, TXT_MINUTES_ABBREV );
 			else if (citem == opt_playtime)
 			{
-				if (Game_mode & GM_MULTI_COOP)
+				if (opts_midgame ? opts_ng->gamemode == NETGAME_COOPERATIVE : (Game_mode & GM_MULTI_COOP))
 				{
 					nm_messagebox ("Sorry",1,TXT_OK,"You can't change those for coop!");
 					menus[opt_playtime].value=0;
 					return 0;
 				}
 				
-				Netgame.PlayTimeAllowed=menus[opt_playtime].value;
-				sprintf( menus[opt_playtime].text, "Max Time: %d %s", Netgame.PlayTimeAllowed*5, TXT_MINUTES_ABBREV );
+				opts_ng->PlayTimeAllowed=menus[opt_playtime].value;
+				sprintf( menus[opt_playtime].text, "Max Time: %d %s", opts_ng->PlayTimeAllowed*5, TXT_MINUTES_ABBREV );
 			}
 			else if (citem == opt_killgoal)
 			{
-				if (Game_mode & GM_MULTI_COOP)
+				if (opts_midgame ? opts_ng->gamemode == NETGAME_COOPERATIVE : (Game_mode & GM_MULTI_COOP))
 				{
 					nm_messagebox ("Sorry",1,TXT_OK,"You can't change those for coop!");
 					menus[opt_killgoal].value=0;
 					return 0;
 				}
 				
-				Netgame.KillGoal=menus[opt_killgoal].value;
-				sprintf( menus[opt_killgoal].text, "Kill Goal: %d kills", Netgame.KillGoal*10);
+				opts_ng->KillGoal=menus[opt_killgoal].value;
+				sprintf( menus[opt_killgoal].text, "Kill Goal: %d kills", opts_ng->KillGoal*10);
 			}
 			else if (citem == opt_primary_dup)
 			{
 				
-				Netgame.PrimaryDupFactor=menus[opt_primary_dup].value + 1;
+				opts_ng->PrimaryDupFactor=menus[opt_primary_dup].value + 1;
 				char xp[5];
-				sprintf(xp, "x%d", Netgame.PrimaryDupFactor); 
-				sprintf( menus[opt_primary_dup].text, "Extra Primaries: %s", Netgame.PrimaryDupFactor == 1 ? "None" : xp);
+				sprintf(xp, "x%d", opts_ng->PrimaryDupFactor); 
+				sprintf( menus[opt_primary_dup].text, "Extra Primaries: %s", opts_ng->PrimaryDupFactor == 1 ? "None" : xp);
 
 			}
 			else if (citem == opt_secondary_dup)
 			{
 				char xp[5];
-				Netgame.SecondaryDupFactor=menus[opt_secondary_dup].value + 1;
-				sprintf(xp, "x%d", Netgame.SecondaryDupFactor); 
-				sprintf( menus[opt_secondary_dup].text, "Extra Secondaries: %s", Netgame.SecondaryDupFactor == 1 ? "None" : xp);
+				opts_ng->SecondaryDupFactor=menus[opt_secondary_dup].value + 1;
+				sprintf(xp, "x%d", opts_ng->SecondaryDupFactor); 
+				sprintf( menus[opt_secondary_dup].text, "Extra Secondaries: %s", opts_ng->SecondaryDupFactor == 1 ? "None" : xp);
 
 			}
 			else if (citem == opt_secondary_cap)
 			{
 				
-				Netgame.SecondaryCapFactor=menus[opt_secondary_cap].value;
+				opts_ng->SecondaryCapFactor=menus[opt_secondary_cap].value;
 
-				sprintf( menus[opt_secondary_cap].text, "Cap Secondaries: %s", Netgame.SecondaryCapFactor == 0 ? "Uncapped" : (Netgame.SecondaryCapFactor == 1 ? "Max Six" : "Max Two"));
+				sprintf( menus[opt_secondary_cap].text, "Cap Secondaries: %s", opts_ng->SecondaryCapFactor == 0 ? "Uncapped" : (opts_ng->SecondaryCapFactor == 1 ? "Max Six" : "Max Two"));
 
 			}
 			else if (citem == opt_homing_update_rate)
 			{
-				Netgame.HomingUpdateRate=menus[opt_homing_update_rate].value + 20;
-				sprintf( menus[opt_homing_update_rate].text, "Homing Update Rate: %d", Netgame.HomingUpdateRate);
+				opts_ng->HomingUpdateRate=menus[opt_homing_update_rate].value + 20;
+				sprintf( menus[opt_homing_update_rate].text, "Homing Update Rate: %d", opts_ng->HomingUpdateRate);
 			} else if (citem == opt_spawn_no_invul) {
-				Netgame.SpawnStyle = SPAWN_STYLE_NO_INVUL;
+				opts_ng->SpawnStyle = SPAWN_STYLE_NO_INVUL;
 			} else if (citem == opt_spawn_short_invul) {
-				Netgame.SpawnStyle = SPAWN_STYLE_SHORT_INVUL;
+				opts_ng->SpawnStyle = SPAWN_STYLE_SHORT_INVUL;
 			} else if (citem == opt_spawn_long_invul) {
-				Netgame.SpawnStyle = SPAWN_STYLE_LONG_INVUL;
+				opts_ng->SpawnStyle = SPAWN_STYLE_LONG_INVUL;
 			} else if (citem == opt_spawn_preview) {
-				Netgame.SpawnStyle = SPAWN_STYLE_PREVIEW;
+				opts_ng->SpawnStyle = SPAWN_STYLE_PREVIEW;
 			} else if (citem == opt_gauss_duplicating) {
-				Netgame.GaussAmmoStyle = GAUSS_STYLE_DUPLICATING;
+				opts_ng->GaussAmmoStyle = GAUSS_STYLE_DUPLICATING;
 			}  else if (citem == opt_gauss_depleting) {
-				Netgame.GaussAmmoStyle = GAUSS_STYLE_DEPLETING;
+				opts_ng->GaussAmmoStyle = GAUSS_STYLE_DEPLETING;
 			}  else if (citem == opt_gauss_steady_recharge) {
-				Netgame.GaussAmmoStyle = GAUSS_STYLE_STEADY_RECHARGING;
+				opts_ng->GaussAmmoStyle = GAUSS_STYLE_STEADY_RECHARGING;
 			}  else if (citem == opt_gauss_steady_respawn) {
-				Netgame.GaussAmmoStyle = GAUSS_STYLE_STEADY_RESPAWNING;
+				opts_ng->GaussAmmoStyle = GAUSS_STYLE_STEADY_RESPAWNING;
 			}
 
 			break;
@@ -5024,7 +5041,7 @@ net_udp_select_teams(void)
 			if (!(team_vector & (1 << i)))
 			{
 				m[opt].type = NM_TYPE_MENU;
-				m[opt].text = Netgame.players[i].callsign;
+				m[opt].text = opts_ng->players[i].callsign;
 				pnums[opt] = i;
 				opt++;
 			}
@@ -5055,7 +5072,7 @@ net_udp_select_teams(void)
 			if (team_vector & (1 << i))
 			{
 				m[opt].type = NM_TYPE_MENU;
-				m[opt].text = Netgame.players[i].callsign;
+				m[opt].text = opts_ng->players[i].callsign;
 				pnums[opt] = i;
 				opt++;
 			}
@@ -5075,11 +5092,11 @@ net_udp_select_teams(void)
 
 		if (choice == opt-1)
 		{
-			Netgame.team_vector = team_vector;
-			strcpy(Netgame.team_name[0], menu_data.team_names[0]);
-			strcpy(Netgame.team_name[1], menu_data.team_names[1]);
-			Netgame.team_color[0] = menu_data.team_colors[0];
-			Netgame.team_color[1] = menu_data.team_colors[1];
+			opts_ng->team_vector = team_vector;
+			strcpy(opts_ng->team_name[0], menu_data.team_names[0]);
+			strcpy(opts_ng->team_name[1], menu_data.team_names[1]);
+			opts_ng->team_color[0] = menu_data.team_colors[0];
+			opts_ng->team_color[1] = menu_data.team_colors[1];
 			return 1;
 		}
 
@@ -5107,14 +5124,14 @@ int net_udp_menu_select_teams_handler(newmenu* menu, d_event* event, void* userd
 				sprintf(menu_data->team_names[0], "%s", TXT_BLUE);
 			else
 				get_color_name(menu_data->team_names[0], SDL_arraysize(menu_data->team_names[0]),
-					menu_data->team_colors[0], Netgame.BlackAndWhitePyros);
+					menu_data->team_colors[0], opts_ng->BlackAndWhitePyros);
 		} else if (citem == menu_data->opt_team_b_color) {
 			menu_data->team_colors[1] = menus[citem].value;
 			if (menu_data->team_colors[1] == 8)
 				sprintf(menu_data->team_names[1], "%s", TXT_RED);
 			else
 				get_color_name(menu_data->team_names[1], SDL_arraysize(menu_data->team_names[1]),
-					menu_data->team_colors[1], Netgame.BlackAndWhitePyros);
+					menu_data->team_colors[1], opts_ng->BlackAndWhitePyros);
 		}
 	}
 
@@ -7973,3 +7990,266 @@ void net_udp_mswitch_switched(void)
 	net_udp_broadcast_game_info(UPID_GAME_INFO_LITE);
 }
 
+/* ---------- mission switch: the game's settings ---------- */
+
+// The settings for the switch the host is setting up: a copy of the game's, put in place at the switch
+// (net_udp_mswitch_apply), so nothing changes in the level being played meanwhile.
+static netgame_info mswitch_ng;
+
+typedef struct mswitch_opts
+{
+	int anarchy, team_anarchy, robot_anarchy, coop, capture, hoard, team_hoard, bounty, closed, refuse, maxnet, more, go;
+	int was_coop;
+	char maxtext[40];
+} mswitch_opts;
+
+// The game types played in teams, which are picked for them
+static int mswitch_is_team(int gamemode)
+{
+	return gamemode == NETGAME_TEAM_ANARCHY || gamemode == NETGAME_CAPTURE_FLAG || gamemode == NETGAME_TEAM_HOARD;
+}
+
+static int mswitch_players_in(void)
+{
+	int i, n = 0;
+
+	for (i = 0; i < N_players; i++)
+		if (Players[i].connected != CONNECT_DISCONNECTED)
+			n++;
+	return n;
+}
+
+// As when setting up a game: coop takes 4, and a game that can be watched 7 (the 8th place is the observers')
+static int mswitch_players_limit(void)
+{
+	return mswitch_ng.gamemode == NETGAME_COOPERATIVE ? 4 : Netgame.max_numobservers ? 7 : 8;
+}
+
+static int mswitch_options_handler(newmenu *menu, d_event *event, mswitch_opts *o)
+{
+	newmenu_item *m = newmenu_get_items(menu);
+	int citem = newmenu_get_citem(menu), in;
+
+	switch (event->type)
+	{
+		case EVENT_NEWMENU_CHANGED:
+			if (m[o->anarchy].value)
+				mswitch_ng.gamemode = NETGAME_ANARCHY;
+			else if (m[o->team_anarchy].value)
+				mswitch_ng.gamemode = NETGAME_TEAM_ANARCHY;
+			else if (m[o->robot_anarchy].value)
+				mswitch_ng.gamemode = NETGAME_ROBOT_ANARCHY;
+			else if (m[o->coop].value)
+				mswitch_ng.gamemode = NETGAME_COOPERATIVE;
+			else if (m[o->capture].value)
+				mswitch_ng.gamemode = NETGAME_CAPTURE_FLAG;
+			else if (o->hoard && m[o->hoard].value)
+				mswitch_ng.gamemode = NETGAME_HOARD;
+			else if (o->team_hoard && m[o->team_hoard].value)
+				mswitch_ng.gamemode = NETGAME_TEAM_HOARD;
+			else if (m[o->bounty].value)
+				mswitch_ng.gamemode = NETGAME_BOUNTY;
+			if (mswitch_is_team(mswitch_ng.gamemode) && (citem == o->team_anarchy || citem == o->capture || (o->team_hoard && citem == o->team_hoard))
+			    && !m[o->closed].value && !m[o->refuse].value)
+			{
+				m[o->refuse].value = 1;
+				m[o->refuse - 1].value = 0;
+				m[o->refuse - 2].value = 0;
+			}
+			if (m[o->closed].value)
+				mswitch_ng.game_flags |= NETGAME_FLAG_CLOSED;
+			else
+				mswitch_ng.game_flags &= ~NETGAME_FLAG_CLOSED;
+			mswitch_ng.RefusePlayers = m[o->refuse].value;
+			// The most players follows the game type: coop's 4 at most, and the full room again after it
+			m[o->maxnet].max_value = mswitch_players_limit() - 2;
+			if (o->was_coop && mswitch_ng.gamemode != NETGAME_COOPERATIVE && m[o->maxnet].value == 2)
+				m[o->maxnet].value = m[o->maxnet].max_value;
+			o->was_coop = mswitch_ng.gamemode == NETGAME_COOPERATIVE;
+			if (m[o->maxnet].value > m[o->maxnet].max_value)
+				m[o->maxnet].value = m[o->maxnet].max_value;
+			mswitch_ng.max_numplayers = m[o->maxnet].value + 2;
+			snprintf(o->maxtext, sizeof(o->maxtext), "Maximum players: %d", mswitch_ng.max_numplayers);
+			break;
+
+		case EVENT_NEWMENU_SELECTED:
+			if (citem == o->more)
+			{
+				opts_ng = &mswitch_ng;
+				opts_midgame = 1;
+				net_udp_more_game_options();
+				opts_ng = &Netgame;
+				opts_midgame = 0;
+				return 1;
+			}
+			if (citem != o->go)
+				return 1;
+			in = mswitch_players_in();
+			if (mswitch_ng.gamemode == NETGAME_COOPERATIVE && in > 4)
+			{
+				nm_messagebox(TXT_SORRY, 1, TXT_OK, "Coop takes 4 players at most,\nand there are %d in the game.", in);
+				return 1;
+			}
+			if (mswitch_ng.max_numplayers < in)
+			{
+				nm_messagebox(TXT_SORRY, 1, TXT_OK, "There are %d players in the game,\nso the most can't be fewer.", in);
+				return 1;
+			}
+			if (mswitch_ng.gamemode == NETGAME_COOPERATIVE)
+				mswitch_ng.KillGoal = mswitch_ng.PlayTimeAllowed = 0; // none in coop, as when setting it up
+			if (mswitch_is_team(mswitch_ng.gamemode))
+			{
+				int picked;
+
+				opts_ng = &mswitch_ng;
+				opts_midgame = 1;
+				picked = net_udp_select_teams();
+				opts_ng = &Netgame;
+				opts_midgame = 0;
+				if (!picked)
+					return 1;
+			}
+			return 0;
+
+		default:
+			break;
+	}
+	return 0;
+}
+
+// Host: the game's settings for a mission switch, before the mission is picked (its type decides which missions
+// can be). 1 to go on.
+int net_udp_mswitch_options(void)
+{
+	newmenu_item m[21];
+	mswitch_opts o;
+	int n = 0, gm, choice;
+
+	mswitch_ng = Netgame;
+	gm = mswitch_ng.gamemode;
+	o.was_coop = gm == NETGAME_COOPERATIVE;
+
+	m[n].type = NM_TYPE_TEXT; m[n].text = "Game type"; n++;
+	o.anarchy = n;
+	m[n].type = NM_TYPE_RADIO; m[n].text = TXT_ANARCHY; m[n].value = gm == NETGAME_ANARCHY; m[n].group = 0; n++;
+	o.team_anarchy = n;
+	m[n].type = NM_TYPE_RADIO; m[n].text = TXT_TEAM_ANARCHY; m[n].value = gm == NETGAME_TEAM_ANARCHY; m[n].group = 0; n++;
+	o.robot_anarchy = n;
+	m[n].type = NM_TYPE_RADIO; m[n].text = TXT_ANARCHY_W_ROBOTS; m[n].value = gm == NETGAME_ROBOT_ANARCHY; m[n].group = 0; n++;
+	o.coop = n;
+	m[n].type = NM_TYPE_RADIO; m[n].text = TXT_COOPERATIVE; m[n].value = gm == NETGAME_COOPERATIVE; m[n].group = 0; n++;
+	o.capture = n;
+	m[n].type = NM_TYPE_RADIO; m[n].text = "Capture the flag"; m[n].value = gm == NETGAME_CAPTURE_FLAG; m[n].group = 0; n++;
+	o.hoard = o.team_hoard = 0; // only with Hoard installed (0, the title, is never a radio)
+	if (HoardEquipped())
+	{
+		o.hoard = n;
+		m[n].type = NM_TYPE_RADIO; m[n].text = "Hoard"; m[n].value = gm == NETGAME_HOARD; m[n].group = 0; n++;
+		o.team_hoard = n;
+		m[n].type = NM_TYPE_RADIO; m[n].text = "Team Hoard"; m[n].value = gm == NETGAME_TEAM_HOARD; m[n].group = 0; n++;
+	}
+	o.bounty = n;
+	m[n].type = NM_TYPE_RADIO; m[n].text = "Bounty"; m[n].value = gm == NETGAME_BOUNTY; m[n].group = 0; n++;
+
+	m[n].type = NM_TYPE_TEXT; m[n].text = ""; n++;
+	m[n].type = NM_TYPE_RADIO; m[n].text = "Open game"; m[n].group = 1;
+	m[n].value = !mswitch_ng.RefusePlayers && !(mswitch_ng.game_flags & NETGAME_FLAG_CLOSED); n++;
+	o.closed = n;
+	m[n].type = NM_TYPE_RADIO; m[n].text = TXT_CLOSED_GAME; m[n].group = 1;
+	m[n].value = !mswitch_ng.RefusePlayers && (mswitch_ng.game_flags & NETGAME_FLAG_CLOSED); n++;
+	o.refuse = n;
+	m[n].type = NM_TYPE_RADIO; m[n].text = "Restricted Game"; m[n].group = 1; m[n].value = mswitch_ng.RefusePlayers != 0; n++;
+
+	m[n].type = NM_TYPE_TEXT; m[n].text = ""; n++;
+	if (mswitch_ng.max_numplayers > mswitch_players_limit())
+		mswitch_ng.max_numplayers = mswitch_players_limit();
+	o.maxnet = n;
+	snprintf(o.maxtext, sizeof(o.maxtext), "Maximum players: %d", mswitch_ng.max_numplayers);
+	m[n].type = NM_TYPE_SLIDER; m[n].text = o.maxtext; m[n].value = mswitch_ng.max_numplayers - 2;
+	m[n].min_value = 0; m[n].max_value = mswitch_players_limit() - 2; n++;
+
+	m[n].type = NM_TYPE_TEXT; m[n].text = ""; n++;
+	o.more = n;
+	m[n].type = NM_TYPE_MENU; m[n].text = "Advanced options..."; n++;
+	o.go = n;
+	m[n].type = NM_TYPE_MENU; m[n].text = "Pick the mission..."; n++;
+
+	Assert(n <= SDL_arraysize(m));
+	choice = newmenu_do1(NULL, "Change Mission: game settings", n, m, (int (*)(newmenu *, d_event *, void *))mswitch_options_handler, &o, o.go);
+	return choice == o.go;
+}
+
+// The game type and difficulty of the switch being set up (what everyone loads the new level with).
+int net_udp_mswitch_gamemode(void)
+{
+	return mswitch_ng.gamemode;
+}
+
+int net_udp_mswitch_difficulty(void)
+{
+	return mswitch_ng.difficulty;
+}
+
+// Host, at the switch: the settings go into the game, and reach everyone with the sync for the new level.
+// Only settings: not who's playing, nor the network (port, protocol, tracker), nor the scores.
+void net_udp_mswitch_apply(void)
+{
+	netgame_info *n = &mswitch_ng;
+
+	Netgame.gamemode = n->gamemode;
+	Netgame.RefusePlayers = n->RefusePlayers;
+	Netgame.difficulty = n->difficulty;
+	Netgame.max_numplayers = n->max_numplayers;
+	Netgame.game_flags = (Netgame.game_flags & ~(NETGAME_FLAG_CLOSED | NETGAME_FLAG_SHOW_MAP))
+	                   | (n->game_flags & (NETGAME_FLAG_CLOSED | NETGAME_FLAG_SHOW_MAP));
+	Netgame.team_vector = n->team_vector;
+	memcpy(Netgame.team_name, n->team_name, sizeof(Netgame.team_name));
+	memcpy(Netgame.team_color, n->team_color, sizeof(Netgame.team_color));
+	Netgame.AllowedItems = n->AllowedItems;
+	Netgame.ShowEnemyNames = n->ShowEnemyNames;
+	Netgame.BrightPlayers = n->BrightPlayers;
+	Netgame.KillGoal = n->KillGoal;
+	Netgame.PlayTimeAllowed = n->PlayTimeAllowed;
+	Netgame.control_invul_time = n->control_invul_time;
+	Netgame.PacketsPerSec = n->PacketsPerSec;
+	Netgame.NoFriendlyFire = n->NoFriendlyFire;
+	Netgame.RespawnConcs = n->RespawnConcs;
+	Netgame.AllowColoredLighting = n->AllowColoredLighting;
+	Netgame.FairColors = n->FairColors;
+	Netgame.BlackAndWhitePyros = n->BlackAndWhitePyros;
+	Netgame.PrimaryDupFactor = n->PrimaryDupFactor;
+	Netgame.SecondaryDupFactor = n->SecondaryDupFactor;
+	Netgame.SecondaryCapFactor = n->SecondaryCapFactor;
+	Netgame.SpawnStyle = n->SpawnStyle;
+	Netgame.LowVulcan = n->LowVulcan;
+	Netgame.AllowPreferredColors = n->AllowPreferredColors;
+	Netgame.HomingUpdateRate = n->HomingUpdateRate;
+	Netgame.RemoteHitSpark = n->RemoteHitSpark;
+	Netgame.AllowCustomModelsTextures = n->AllowCustomModelsTextures;
+	Netgame.ReducedFlash = n->ReducedFlash;
+	Netgame.GaussAmmoStyle = n->GaussAmmoStyle;
+	Netgame.NewSpawnAlgorithm = n->NewSpawnAlgorithm;
+	Netgame.Allow_marker_view = n->Allow_marker_view;
+	Netgame.AlwaysLighting = n->AlwaysLighting;
+	Netgame.BornWithBurner = n->BornWithBurner;
+	Netgame.DarkSmartBlobs = n->DarkSmartBlobs;
+	Netgame.DisableGaussSplash = n->DisableGaussSplash;
+	Netgame.OriginalD1Weapons = n->OriginalD1Weapons;
+	Netgame.RebalancedWeapons = n->RebalancedWeapons;
+}
+
+const char *net_udp_gamemode_name(int gamemode)
+{
+	switch (gamemode)
+	{
+		case NETGAME_ANARCHY: return TXT_ANARCHY;
+		case NETGAME_TEAM_ANARCHY: return TXT_TEAM_ANARCHY;
+		case NETGAME_ROBOT_ANARCHY: return TXT_ANARCHY_W_ROBOTS;
+		case NETGAME_COOPERATIVE: return TXT_COOPERATIVE;
+		case NETGAME_BOUNTY: return "Bounty";
+		case NETGAME_CAPTURE_FLAG: return "Capture the flag";
+		case NETGAME_HOARD: return "Hoard";
+		case NETGAME_TEAM_HOARD: return "Team Hoard";
+	}
+	return "?";
+}

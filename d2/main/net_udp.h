@@ -28,6 +28,12 @@ void net_udp_mswitch_send_query(int pnum, int obsnum, const char *mission, const
 void net_udp_mswitch_send_status(int status);
 void net_udp_mswitch_drop(int pnum, int obsnum);
 void net_udp_mswitch_switched(void);
+int net_udp_mswitch_options(void);
+int net_udp_mswitch_gamemode(void);
+int net_udp_mswitch_difficulty(void);
+void net_udp_mswitch_apply(void);
+const char *net_udp_gamemode_name(int gamemode);
+void net_udp_set_game_mode(int gamemode, ubyte join_as_obs);
 
 // Some defines
 #ifdef IPv6
