@@ -17,7 +17,7 @@
 
 // Whether the host can switch missions now (for the Esc menu).
 int mswitch_host_can_switch(void);
-// The host picks a mission and a level, sees who can follow, and switches.
+// The host sets the game up again, picks a mission and a level, sees who can follow, and switches.
 void mswitch_host_menu(void);
 
 // Whether a switch is under way (no one may join then).

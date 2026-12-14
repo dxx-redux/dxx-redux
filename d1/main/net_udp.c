@@ -3952,7 +3952,7 @@ void net_udp_more_game_options ()
 
 
 	//opt_dark_smarts = opt;
-	//m[opt].type = NM_TYPE_CHECK; m[opt].text = "Dark Smart Blobs"; m[opt].value = opts_ng->DarkSmartBlobs; opt++;	
+	//m[opt].type = NM_TYPE_CHECK; m[opt].text = "Dark Smart Blobs"; m[opt].value = Netgame.DarkSmartBlobs; opt++;	
 
 
 
@@ -3999,7 +3999,7 @@ void net_udp_more_game_options ()
 
 
 	//opt_shortpack=opt;
-	//m[opt].type = NM_TYPE_CHECK; m[opt].text = "Short Packets (saves traffic)"; m[opt].value = opts_ng->ShortPackets; opt++;
+	//m[opt].type = NM_TYPE_CHECK; m[opt].text = "Short Packets (saves traffic)"; m[opt].value = Netgame.ShortPackets; opt++;
 
 	opt_blackwhite = opt;
 	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Alternate Colors (Ships 6 and 7)"; m[opt].value = opts_ng->BlackAndWhitePyros; opt++;	
@@ -4072,7 +4072,7 @@ menu:
 	opts_ng->AllowColoredLighting  = m[opt_allowcolor].value;
 	opts_ng->FairColors  = m[opt_faircolors].value;
 	opts_ng->BlackAndWhitePyros  = m[opt_blackwhite].value;
-	//opts_ng->DarkSmartBlobs = m[opt_dark_smarts].value;
+	//Netgame.DarkSmartBlobs = m[opt_dark_smarts].value;
 	opts_ng->LowVulcan = m[opt_low_vulcan].value;
 	opts_ng->AllowPreferredColors = m[opt_allowprefcolor].value;
 	opts_ng->HomingUpdateRate = m[opt_homing_update_rate].value + 20;
@@ -7841,7 +7841,7 @@ static int mswitch_players_in(void)
 	return n;
 }
 
-// As when setting up a game: coop takes 4, and a game that can be watched 7 (the 8th place is the observers')
+// The player limit, as when setting up a game: 4 in coop, else 7 if observers are allowed (they take the 8th place), else 8
 static int mswitch_players_limit(void)
 {
 	return mswitch_ng.gamemode == NETGAME_COOPERATIVE ? 4 : Netgame.max_numobservers ? 7 : 8;
@@ -7870,7 +7870,7 @@ static int mswitch_options_handler(newmenu *menu, d_event *event, mswitch_opts *
 			else
 				mswitch_ng.game_flags &= ~NETGAME_FLAG_CLOSED;
 			mswitch_ng.RefusePlayers = m[o->refuse].value;
-			// The most players follows the game type: coop's 4 at most, and the full room again after it
+			// The player limit follows the game type: 4 at most in coop, and back to the full limit when leaving coop
 			m[o->maxnet].max_value = mswitch_players_limit() - 2;
 			if (o->was_coop && mswitch_ng.gamemode != NETGAME_COOPERATIVE && m[o->maxnet].value == 2)
 				m[o->maxnet].value = m[o->maxnet].max_value;
