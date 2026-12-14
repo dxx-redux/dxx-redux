@@ -1,17 +1,20 @@
 /*
  * Mission switch: the host of a netgame moves everyone to another mission without ending the game.
  *
- * 1. The host picks a mission and a level from the Esc menu (mswitch_host_menu).
+ * 1. From the Esc menu (mswitch_host_menu) the host sets the game up again (game type, players, advanced
+ *    options: net_udp_mswitch_options), then picks a mission and a level.
  * 2. The host asks each player and observer (UPID_MSWITCH_QUERY) whether it has that mission. A build
  *    without this feature drops the packet as unknown and never answers: the host is told who, and those
  *    are dropped if it goes ahead, since they couldn't follow.
- * 3. MULTI_MISSION_SWITCH, phase MSWITCH_PREPARE, tells everyone the mission and level. Whoever doesn't
- *    have it is asked whether to download it (auto-download), and gets it in the background while still
- *    playing. Each reports how it stands (UPID_MSWITCH_STATUS) every second.
+ * 3. MULTI_MISSION_SWITCH, phase MSWITCH_PREPARE, tells everyone the mission, level, game type and
+ *    difficulty. Whoever doesn't have the mission is asked whether to download it (auto-download), and
+ *    gets it in the background while still playing. Each reports how it stands (UPID_MSWITCH_STATUS)
+ *    every second.
  * 4. When everyone has it (or can't get it), or after MSWITCH_WAIT, the host sends phase MSWITCH_GO.
  *    Everyone ends the level as usual, with the scores, and AdvanceLevel loads the new mission and starts
  *    its level instead of the next one (mswitch_advance_level). The level sync that follows is the usual
- *    one. Whoever couldn't get the mission leaves the game instead.
+ *    one, and carries the host's other new settings. Whoever couldn't get the mission leaves the game
+ *    instead.
  */
 
 #include <stdio.h>
@@ -132,6 +135,7 @@ static void send_status(void)
 	ms.last_status = timer_query();
 }
 
+// The query asks only whether the player has a mission of that name; the checksum matters when downloading it.
 void mswitch_got_query(const char *mission, const ubyte *sha256)
 {
 	(void)sha256;
@@ -217,7 +221,7 @@ int mswitch_host_can_switch(void)
 		ms.phase == MS_IDLE && !ms.asking && !Endlevel_sequence && !Control_center_destroyed;
 }
 
-// Whether the host, asking, can still go ahead.
+// Whether the host can still go ahead after asking the players (as mswitch_host_can_switch, but mid-ask).
 static int host_can_go_on(void)
 {
 	return (Game_mode & GM_NETWORK) && multi_i_am_master() && Network_status == NETSTAT_PLAYING &&
@@ -357,7 +361,7 @@ static void host_picked(const char *filename, const char *title, const ubyte *sh
 	for (i = 0; i < Netgame.max_numobservers; i++)
 		if (Netgame.observers[i].connected && ms.obs_status[i] == MSWITCH_NONE)
 			net_udp_mswitch_drop(-1, i);
-	// The answers so far stand until they say otherwise; a download isn't done until they say so.
+	// Those who can download it are now counted as downloading, until they report that they have it (or can't).
 	for (i = 0; i < MAX_PLAYERS; i++)
 		if (ms.player_status[i] == MSWITCH_CAN_GET)
 			ms.player_status[i] = MSWITCH_GETTING;
