@@ -95,6 +95,9 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #endif
 
 #include <SDL.h>
+#ifdef USE_UDP
+#include "mswitch.h"
+#endif
 
 // Global Variables -----------------------------------------------------------
 
@@ -503,9 +506,25 @@ int HandleSystemKey(int key)
 			{
 				int choice;
 				int allow_loadsave = !(Game_mode & GM_MULTI) || (Game_mode & GM_MULTI_COOP);
-				choice = allow_loadsave ?
-					nm_messagebox(NULL, 4, "Abort Game", TXT_OPTIONS_, "Save Game...", TXT_LOAD_GAME, "Game Menu") :
-					nm_messagebox(NULL, 2, "Abort Game", TXT_OPTIONS_, "Game Menu");
+				int allow_switch = 0;
+#ifdef USE_UDP
+				allow_switch = mswitch_host_can_switch(); // the host can change missions
+#endif
+				if (allow_switch)
+					choice = allow_loadsave ?
+						nm_messagebox(NULL, 5, "Abort Game", TXT_OPTIONS_, "Save Game...", TXT_LOAD_GAME, "Change Mission...", "Game Menu") :
+						nm_messagebox(NULL, 3, "Abort Game", TXT_OPTIONS_, "Change Mission...", "Game Menu");
+				else
+					choice = allow_loadsave ?
+						nm_messagebox(NULL, 4, "Abort Game", TXT_OPTIONS_, "Save Game...", TXT_LOAD_GAME, "Game Menu") :
+						nm_messagebox(NULL, 2, "Abort Game", TXT_OPTIONS_, "Game Menu");
+#ifdef USE_UDP
+				if (allow_switch && choice == (allow_loadsave ? 4 : 2))
+				{
+					mswitch_host_menu();
+					return 1;
+				}
+#endif
 				switch(choice)
 				{
 					case 0: // Abort Game

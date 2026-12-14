@@ -24,6 +24,16 @@ int net_udp_level_sync();
 void net_udp_send_mdata_direct(ubyte *data, int data_len, int pnum, int priority);
 void net_udp_send_netgame_update();
 void net_udp_send_obs_quit();
+void net_udp_mswitch_send_query(int pnum, int obsnum, const char *mission, const ubyte *sha256);
+void net_udp_mswitch_send_status(int status);
+void net_udp_mswitch_drop(int pnum, int obsnum);
+void net_udp_mswitch_switched(void);
+int net_udp_mswitch_options(void);
+int net_udp_mswitch_gamemode(void);
+int net_udp_mswitch_difficulty(void);
+void net_udp_mswitch_apply(void);
+const char *net_udp_gamemode_name(int gamemode);
+void net_udp_set_game_mode(int gamemode, ubyte join_as_obs);
 
 // Some defines
 #ifdef IPv6
@@ -50,7 +60,7 @@ void net_udp_send_obs_quit();
 #define UPID_GAME_INFO_REQ_SIZE			 13
 #define UPID_GAME_INFO_LITE_REQ_SIZE		 11
 #define UPID_GAME_INFO				  3 // Packet containing all info about a netgame.
-#define UPID_GAME_INFO_SIZE			(6 + 4*2 + 369 + (NETGAME_NAME_LEN+1) + (MISSION_NAME_LEN+1) + ((MAX_PLAYERS+4)*(CALLSIGN_LEN+1)) + 20*12)
+#define UPID_GAME_INFO_SIZE			(6 + 4*2 + 369 + (NETGAME_NAME_LEN+1) + (MISSION_NAME_LEN+1) + ((MAX_PLAYERS+4)*(CALLSIGN_LEN+1)) + 20*12 + 32) // + 32: the mission's HOG SHA-256
 #define UPID_GAME_INFO_LITE_REQ			  4 // Requesting lite info about a netgame. Used for discovering games.
 #define UPID_GAME_INFO_LITE			  5 // Packet containing lite netgame info.
 #define UPID_GAME_INFO_LITE_SIZE		 (31 + (NETGAME_NAME_LEN+1) + (MISSION_NAME_LEN+1))
@@ -93,6 +103,11 @@ void net_udp_send_obs_quit();
 #define UPID_OBSDATA 29
 #define UPID_OBSQUIT 30
 #define UPID_OBSQUIT_SIZE (1 + 4 + 4)
+// Mission switch (mswitch.c). A build without it drops these as unknown packets, so it never answers a query.
+#define UPID_MSWITCH_QUERY 31 // Host asks a player or observer if it can follow a mission switch, and if it has the mission.
+#define UPID_MSWITCH_QUERY_SIZE (1 + 4 + 9 + 32) // pid, netgame token, mission[9], sha256[32]
+#define UPID_MSWITCH_STATUS 32 // The answer, and how getting the mission goes once the switch is on.
+#define UPID_MSWITCH_STATUS_SIZE (1 + 4 + 1) // pid, netgame token, status (MSWITCH_*)
 
 // Structure keeping lite game infos (for netlist, etc.)
 typedef struct UDP_netgame_info_lite

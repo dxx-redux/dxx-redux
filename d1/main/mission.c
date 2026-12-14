@@ -36,6 +36,8 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "text.h"
 #include "u_mem.h"
 #include "ignorecase.h"
+#include "physfsx.h"
+#include "sha256.h"
 
 //values that describe where a mission is located
 enum mle_loc
@@ -55,6 +57,7 @@ typedef struct mle {
 } mle;
 
 static int num_missions = -1;
+static char Loose_mission_dir[PATH_MAX]; // set while a mission without a HOG has its folder on the search path
 
 Mission *Current_mission = NULL; // currently loaded mission
 
@@ -439,6 +442,12 @@ void free_mission(void)
 			PHYSFSX_contfile_close(hogpath);
 		}
 
+		if (Loose_mission_dir[0])
+		{
+			PHYSFSX_contfile_close(Loose_mission_dir);
+			Loose_mission_dir[0] = 0;
+		}
+
 		if (Current_mission->path)
 			d_free(Current_mission->path);
 
@@ -580,6 +589,14 @@ int load_mission(mle *mission)
 	PHYSFSEXT_locateCorrectCase(buf);
 	if (PHYSFSX_exists(buf,1))
 		PHYSFSX_contfile_init(buf, 0);
+	else if (mission->location == ML_MISSIONDIR && strchr(mission->path, '/'))
+	{
+		// Loose files in a subfolder of missions/: add the folder so its levels and briefings are found
+		snprintf(Loose_mission_dir, sizeof(Loose_mission_dir), MISSION_DIR "%.*s",
+			(int)(strrchr(mission->path, '/') - mission->path), mission->path);
+		if (!PHYSFSX_contfile_init(Loose_mission_dir, 0))
+			Loose_mission_dir[0] = 0;
+	}
 
 	snprintf(Briefing_text_filename, sizeof(Briefing_text_filename), "%s.tex",Current_mission_filename);
 	if (!PHYSFSX_exists(Briefing_text_filename,1))
@@ -743,6 +760,122 @@ int load_mission_by_name(char *mission_name)
 
 	free_mission_list(mission_list);
 	return found;
+}
+
+// The SHA-256 of the HOG of the mission at path (as in mle), all zeros for a built-in mission or one without a HOG.
+static void hog_sha256(const char *path, int builtin_hogsize, ubyte *out)
+{
+	char buf[PATH_MAX], data[16384];
+	PHYSFS_file *f;
+	PHYSFS_sint64 n;
+	sha256_ctx ctx;
+
+	memset(out, 0, SHA256_DIGEST_LEN);
+	if (builtin_hogsize || !path)
+		return;
+	// Find the HOG: in missions/ (almost always), else by its path alone.
+	snprintf(buf, sizeof(buf), "%s%s.hog", MISSION_DIR, path);
+	PHYSFSEXT_locateCorrectCase(buf);
+	if (!PHYSFSX_exists(buf, 0))
+	{
+		snprintf(buf, sizeof(buf), "%s.hog", path);
+		PHYSFSEXT_locateCorrectCase(buf);
+	}
+	if (!(f = PHYSFS_openRead(buf)))
+		return;
+	sha256_init(&ctx);
+	while ((n = PHYSFS_read(f, data, 1, sizeof(data))) > 0)
+		sha256_update(&ctx, data, (size_t)n);
+	PHYSFS_close(f);
+	if (n < 0)
+		return;
+	sha256_final(&ctx, out);
+}
+
+void mission_hog_sha256(ubyte *out)
+{
+	if (!Current_mission)
+	{
+		memset(out, 0, SHA256_DIGEST_LEN);
+		return;
+	}
+	hog_sha256(Current_mission->path, Current_mission->builtin_hogsize, out);
+}
+
+int mission_is_installed(const char *mission_name)
+{
+	mle *mission_list = build_mission_list(1);
+	int i, found = 0;
+
+	for (i = 0; i < num_missions && !found; i++)
+		found = !d_stricmp(mission_name, mission_list[i].filename);
+	free_mission_list(mission_list);
+	return found;
+}
+
+typedef struct switch_menu
+{
+	mle *mission_list;
+	void (*picked)(const char *filename, const char *title, const ubyte *sha256);
+} switch_menu;
+
+static int switch_menu_handler(listbox *lb, d_event *event, switch_menu *sm)
+{
+	char **list = listbox_get_items(lb);
+	int citem = listbox_get_citem(lb);
+
+	switch (event->type)
+	{
+		case EVENT_NEWMENU_SELECTED:
+			if (citem >= 0)
+			{
+				mle *m = sm->mission_list + citem;
+				ubyte sha256[SHA256_DIGEST_LEN];
+
+				hog_sha256(m->path, m->builtin_hogsize, sha256);
+				(*sm->picked)(m->filename, m->mission_name, sha256);
+			}
+			return 0;	// close the list
+
+		case EVENT_WINDOW_CLOSE:
+			free_mission_list(sm->mission_list);
+			d_free(list);
+			d_free(sm);
+			break;
+
+		default:
+			break;
+	}
+	return 0;
+}
+
+void select_mission_to_switch(int anarchy_mode, void (*picked)(const char *filename, const char *title, const ubyte *sha256))
+{
+	mle *mission_list = build_mission_list(anarchy_mode);
+	switch_menu *sm;
+	char **m;
+	int i, current = 0;
+
+	MALLOC(m, char *, num_missions);
+	MALLOC(sm, switch_menu, 1);
+	if (!m || !sm)
+	{
+		if (m)
+			d_free(m);
+		if (sm)
+			d_free(sm);
+		free_mission_list(mission_list);
+		return;
+	}
+	sm->mission_list = mission_list;
+	sm->picked = picked;
+	for (i = 0; i < num_missions; i++)
+	{
+		m[i] = mission_list[i].mission_name;
+		if (Current_mission && !d_stricmp(mission_list[i].filename, Current_mission_filename))
+			current = i;
+	}
+	newmenu_listbox1("Switch everyone to which mission?", num_missions, m, 1, current, (int (*)(listbox *, d_event *, void *))switch_menu_handler, sm);
 }
 
 typedef struct mission_menu
