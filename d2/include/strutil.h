@@ -17,6 +17,8 @@ void removeext(const char *filename, char *out);
 //give a filename a new extension, doesn't work with paths with no extension already there
 extern void change_filename_extension( char *dest, const char *src, char *new_ext );
 
+// split an MS-DOS path into drive, directory path, filename without the extension (base) and extension.
+// if it's just a filename with no directory specified, this function will get 'base' and 'ext'
 extern void d_splitpath(char *name, char *drive, char *path, char *base, char *ext);
 
 // create a growing 2D array with a single growing buffer for the text
@@ -32,7 +34,9 @@ int string_array_sort_func(char **e0, char **e1);
 // reallocate pointers to save memory, sort list alphabetically and remove duplicates according to 'comp'
 void string_array_tidy(char ***list, char **list_buf, int *num_str, int *max_str, int *max_buf, int offset, int (*comp)( const char *, const char * ));
 
-#ifndef WIN32
+#if !defined(WIN32) || (defined(WINVER) && WINVER < 0x600)
+#define strcpy_s dxx_strcpy_s
+#define sprintf_s dxx_sprintf_s
 int strcpy_s(char *dest, size_t dest_size, const char *src);
 int sprintf_s(char *buffer, size_t buffer_size, const char *format, ...);
 #endif
