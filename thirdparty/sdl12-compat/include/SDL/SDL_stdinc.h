@@ -33,6 +33,7 @@ have these standard headers. If not, send patches. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 
 #define SDL_arraysize(array) (sizeof(array)/sizeof(array[0]))
 #define SDL_TABLESIZE(table) SDL_arraysize(table)
