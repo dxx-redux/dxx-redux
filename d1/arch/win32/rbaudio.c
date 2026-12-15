@@ -57,7 +57,7 @@ unsigned long msf_to_lsn(unsigned long msf);
 unsigned long msf_add(unsigned long msf1, unsigned long msf2);
 unsigned long msf_sub(unsigned long msf1, unsigned long msf2);
 
-unsigned long MakeCDDiscID(int tracks, unsigned long msflen, unsigned long msftrack1);
+unsigned long MakeCDDiscID(int tracks, unsigned long length, unsigned long checksum);
 
 
 //	Functions
@@ -67,6 +67,7 @@ void RBClose()
 	redbook_finished_hook = NULL;
 
 	if (RedBookInstalled) {
+		mciSendCommand(CDDeviceID, MCI_STOP, 0, 0);
 		mciSendCommand(CDDeviceID, MCI_CLOSE, 0, 0);
 		RedBookEnabled = 0;
 		RedBookInstalled = 0;
@@ -76,31 +77,31 @@ void RBClose()
 
 void RBAInit(void)
 {
-	MCI_OPEN_PARMS	mciOpenParms;
-	MCI_SET_PARMS	mciSetParms;
+	MCI_OPEN_PARMS	mciOpenParms = {0};
+	MCI_SET_PARMS	mciSetParms = {0};
 	DWORD				retval = 0;
-	int 				num_devs, i;
+	int				i;
+
+	if (RedBookInstalled)
+		return;
 
 	atexit(RBClose);
 
-	num_devs = auxGetNumDevs();
-
-//	Find CD-AUDIO device if there is one.
-	for (i = 0; i < num_devs; i++)
+	/*
+	 * AUXCAPS_CDAUDIO is a legacy mixer endpoint.  It is not exposed by
+	 * modern Windows audio drivers even when an MCI CD-audio device is
+	 * available, so use it only for the optional hardware volume control.
+	 */
+	AUXDevice = -1;
+	for (i = 0; i < (int)auxGetNumDevs(); i++)
 	{
 		AUXCAPS caps;
-		auxGetDevCaps(i, &caps, sizeof(caps));
-		if (caps.wTechnology == AUXCAPS_CDAUDIO) {
+		if (auxGetDevCaps(i, &caps, sizeof(caps)) == MMSYSERR_NOERROR &&
+			caps.wTechnology == AUXCAPS_CDAUDIO) {
 			AUXDevice = i;
-			con_printf(CON_URGENT, "CD operating on AUX %d.\n", AUXDevice);
+			con_printf(CON_VERBOSE, "CD volume operating on AUX %d.\n", AUXDevice);
 			break;
 		}
-	}
-
-	if (AUXDevice == -1) {
-		con_printf(CON_URGENT, "Unable to find CD-AUDIO device. No Redbook music.\n");
-		RedBookEnabled = 0;
-		return;
 	}
 
 //	We need to identify that a cd audio driver exists
@@ -126,6 +127,7 @@ void RBAInit(void)
 		retval = mciSendCommand(CDDeviceID, MCI_SET, MCI_SET_TIME_FORMAT, (DWORD_PTR)(LPVOID)&mciSetParms);
 		if (retval) {
 			mciSendCommand(CDDeviceID, MCI_CLOSE, 0, 0);
+			RedBookInstalled = 0;
 			con_printf(CON_CRITICAL, "Error %d.  Unable to set Redbook Format.\n", retval);
 			RedBookEnabled = 0;
 		}
@@ -171,7 +173,6 @@ void RBARegisterCD(void)
 			con_printf(CON_URGENT, "Couldn't get length of track %d.\n", i+1);
 		}
 		CDTrackInfo[i].length = mciStatusParms.dwReturn;
-
 //		logentry("[%d] (%d:%d):(%d:%d)\n", i+1, MCI_MSF_MINUTE(CDTrackInfo[i].msf), MCI_MSF_SECOND(CDTrackInfo[i].msf), MCI_MSF_MINUTE(CDTrackInfo[i].length), MCI_MSF_SECOND(CDTrackInfo[i].length));
 	}
 
@@ -379,6 +380,9 @@ void RBASetChannelVolume(int channel, int volume)
 {
 	DWORD vol;
 
+	if (AUXDevice == -1)
+		return;
+
 	volume = volume << 8;
 
 	if (channel == 0)
@@ -394,6 +398,9 @@ void RBASetVolume(int volume)
 {
 	DWORD vol;
 	WORD wvol;
+
+	if (AUXDevice == -1)
+		return;
 
 	wvol = (WORD)(volume) << 8;
 
@@ -543,7 +550,7 @@ unsigned long lsn_to_msf(unsigned long lsn)
 	lsn   =  lsn % 75;
 	frame =  lsn;
 
-	return((min << 16) + (sec << 8) + (frame << 0));
+	return MCI_MAKE_MSF(min, sec, frame);
 }
 
 // convert minutes seconds frame format to a logical sector number.
@@ -552,9 +559,9 @@ unsigned long msf_to_lsn(unsigned long msf)
 {
 	unsigned long min,sec,frame;
 
-	min   = (msf >> 16) & 0xFF;
-	sec   = (msf >>  8) & 0xFF;
-	frame = (msf >>  0) & 0xFF;
+	min   = MCI_MSF_MINUTE(msf);
+	sec   = MCI_MSF_SECOND(msf);
+	frame = MCI_MSF_FRAME(msf);
 
 	return(  (min * 60*75) + (sec * 75) + frame - 150  );
 }
@@ -617,19 +624,33 @@ unsigned long msf_to_sec(unsigned long msf)
 {
 	unsigned long min,sec,frame;
 
-	min   = (msf >> 16) & 0xFF;
-	sec   = (msf >>  8) & 0xFF;
-	frame = (msf >>  0) & 0xFF;
+	min   = MCI_MSF_MINUTE(msf);
+	sec   = MCI_MSF_SECOND(msf);
+	frame = MCI_MSF_FRAME(msf);
 
 	return (min*60) + sec;
+}
+
+static unsigned long cddb_sum(unsigned long value)
+{
+	unsigned long sum = 0;
+
+	while (value > 0) {
+		sum += value % 10;
+		value /= 10;
+	}
+
+	return sum;
 }
 
 
 unsigned long RBAGetDiscID()
 {
-	MCI_STATUS_PARMS	mciStatusParms;
+	MCI_STATUS_PARMS	mciStatusParms = {0};
 	int retval;
-	unsigned long msflen, tracks, msftrack1;
+	unsigned long tracks, first_position = 0, leadout = 0, checksum = 0;
+	unsigned long position;
+	unsigned long i;
 
 	mciStatusParms.dwItem = MCI_STATUS_NUMBER_OF_TRACKS;
 	if (retval = mciSendCommand(CDDeviceID, MCI_STATUS, MCI_STATUS_ITEM,
@@ -638,37 +659,45 @@ unsigned long RBAGetDiscID()
 		return 0;
 	}
 	tracks = mciStatusParms.dwReturn;
+	if (tracks == 0 || tracks > 255)
+		return 0;
 
-	mciStatusParms.dwItem = MCI_STATUS_LENGTH;
-	if (retval = mciSendCommand(CDDeviceID, MCI_STATUS, MCI_STATUS_ITEM,
+	for (i = 0; i < tracks; ++i) {
+		mciStatusParms.dwTrack = i + 1;
+		mciStatusParms.dwItem = MCI_STATUS_POSITION;
+		if (retval = mciSendCommand(CDDeviceID, MCI_STATUS, MCI_STATUS_ITEM | MCI_TRACK,
 						(DWORD_PTR)(LPVOID)&mciStatusParms)) {
-		con_printf(CON_URGENT, "RBA: Get media length failed.\n");
-		return 0;
-	}
-	msflen = mciStatusParms.dwReturn;
+			con_printf(CON_URGENT, "Could not retrieve information on track %lu.\n", i + 1);
+			return 0;
+		}
 
-	mciStatusParms.dwTrack = 1;
-	mciStatusParms.dwItem = MCI_STATUS_POSITION;
-	if (retval = mciSendCommand(CDDeviceID, MCI_STATUS, MCI_STATUS_ITEM | MCI_TRACK, (DWORD_PTR)(LPVOID)&mciStatusParms)) {
-		con_printf(CON_URGENT, "Could not retrieve information on track %d.\n");
-		return 0;
-	}
-	msftrack1 = mciStatusParms.dwReturn;
+		position = mciStatusParms.dwReturn;
+		if (i == 0)
+			first_position = position;
+		checksum += cddb_sum(msf_to_sec(position));
 
-	return MakeCDDiscID(tracks, msflen, msftrack1);
+		if (i == tracks - 1) {
+			mciStatusParms.dwItem = MCI_STATUS_LENGTH;
+			if (retval = mciSendCommand(CDDeviceID, MCI_STATUS, MCI_STATUS_ITEM | MCI_TRACK,
+						(DWORD_PTR)(LPVOID)&mciStatusParms)) {
+				con_printf(CON_URGENT, "Could not retrieve length of track %lu.\n", i + 1);
+				return 0;
+			}
+			leadout = msf_add(position, mciStatusParms.dwReturn);
+		}
+	}
+
+	{
+		unsigned long length = msf_to_sec(leadout) - msf_to_sec(first_position);
+		unsigned long discid = MakeCDDiscID(tracks, length, checksum);
+		return discid;
+	}
 }
 
 
-unsigned long MakeCDDiscID(int tracks, unsigned long msflen, unsigned long msftrack1)
+unsigned long MakeCDDiscID(int tracks, unsigned long length, unsigned long checksum)
 {
-	unsigned long code=0;
-
-	code = (UINT)(msf_to_sec(msftrack1) << 19);
-	code |= (UINT)(msf_to_sec(msflen) << 6);
-
-	code |= (UINT)(tracks&0xffffffc0);
-
-	return code;
+	return ((checksum % 0xff) << 24) | (length << 8) | (tracks & 0xff);
 }
 
 void RBAEjectDisk()
