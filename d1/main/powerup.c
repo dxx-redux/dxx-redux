@@ -99,6 +99,7 @@ void draw_blob_outline(void)
 
 void draw_powerup(object *obj)
 {
+	#ifdef OGL
 	if ((!(Game_mode & GM_MULTI) || Netgame.AllowCustomModelsTextures) &&
 		xmodel_exists(XM_POWERUP, obj->id)) {
 		vms_matrix orient;
@@ -125,6 +126,7 @@ void draw_powerup(object *obj)
 		if (xmodel_show_if_loaded(XM_POWERUP, obj->id, &obj->pos, &orient, -1, &lrgb))
 			return;
 	}
+	#endif
 
 	#ifdef EDITOR
 	blob_vertices[0] = 0x80000;
