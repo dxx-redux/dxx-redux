@@ -1683,11 +1683,13 @@ int sound_menuset(newmenu *menu, d_event *event, void *userdata)
 				GameCfg.MusicType = MUSIC_TYPE_BUILTIN;
 				replay = 1;
 			}
+#ifdef _WIN32
 			else if (citem == opt_sm_mtype2)
 			{
 				GameCfg.MusicType = MUSIC_TYPE_REDBOOK;
 				replay = 1;
 			}
+#endif
 #ifdef USE_SDLMIXER
 			else if (citem == opt_sm_mtype3)
 			{
@@ -1790,15 +1792,7 @@ int sound_menuset(newmenu *menu, d_event *event, void *userdata)
 	return rval;
 }
 
-#ifdef USE_SDLMIXER
 #define SOUND_MENU_NITEMS 33
-#else
-#ifdef _WIN32
-#define SOUND_MENU_NITEMS 11
-#else
-#define SOUND_MENU_NITEMS 10
-#endif
-#endif
 
 void do_sound_menu()
 {
@@ -1836,8 +1830,10 @@ void do_sound_menu()
 	m[nitems].type = NM_TYPE_RADIO; m[nitems].text = "built-in/addon music"; m[nitems].value = (GameCfg.MusicType == MUSIC_TYPE_BUILTIN); m[nitems].group = 0; nitems++;
 #endif
 
+#ifdef _WIN32
 	opt_sm_mtype2 = nitems;
 	m[nitems].type = NM_TYPE_RADIO; m[nitems].text = "cd music"; m[nitems].value = (GameCfg.MusicType == MUSIC_TYPE_REDBOOK); m[nitems].group = 0; nitems++;
+#endif
 
 #ifdef USE_SDLMIXER
 	opt_sm_mtype3 = nitems;
@@ -1913,7 +1909,7 @@ void do_sound_menu()
 	m[nitems].type = NM_TYPE_INPUT; m[nitems].text = GameCfg.CMMiscMusic[SONG_ENDGAME]; m[nitems++].text_len = NM_MAX_TEXT_LEN-1;
 #endif
 
-	Assert(nitems == SOUND_MENU_NITEMS);
+	Assert(nitems <= SOUND_MENU_NITEMS);
 
 	newmenu_do1( NULL, "Sound Effects & Music", nitems, m, sound_menuset, NULL, 0 );
 
