@@ -104,21 +104,21 @@ class CArray /*: public CQuickSort < _T >*/ {
 
 		// ----------------------------------------
 
-		explicit CArray<_T> () {
+		explicit CArray () {
 			Init ();
 			}
 
-		explicit CArray<_T> (const uint32_t nLength) {
+		explicit CArray (const uint32_t nLength) {
 			Init ();
 			Create (nLength);
 			}
 
-		explicit CArray<_T> (const CArray& other) {
+		explicit CArray (const CArray& other) {
 			Init ();
 			Copy (other);
 			}
 
-		~CArray<_T>() { Destroy (); }
+		~CArray() { Destroy (); }
 
 		// ----------------------------------------
 
