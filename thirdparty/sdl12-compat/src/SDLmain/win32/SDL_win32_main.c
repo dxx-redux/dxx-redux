@@ -22,6 +22,23 @@
 #  undef main
 #endif /* main */
 
+#ifdef SDL12_COMPAT_STATIC
+/* The static sdl12-compat build has no DLL entry point to load SDL2. */
+extern int LoadSDL20(void);
+
+static int LoadSDL20ForMain(void)
+{
+	if (!LoadSDL20()) {
+		MessageBoxA(NULL,
+			"sdl12-compat could not initialize SDL2. Make sure SDL2.dll is next to the executable.",
+			"SDL initialization error",
+			MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+		return 0;
+	}
+	return 1;
+}
+#endif
+
 /* The standard output files */
 #define STDOUT_FILE	"stdout.txt"
 #define STDERR_FILE	"stderr.txt"
@@ -238,6 +255,12 @@ int console_main(int argc, char *argv[])
 	char *bufp, *appname;
 	int status;
 
+#ifdef SDL12_COMPAT_STATIC
+	if (!LoadSDL20ForMain()) {
+		return 1;
+	}
+#endif	
+
 	/* Get the class name from argv[0] */
 	appname = argv[0];
 	if ( (bufp=SDL_strrchr(argv[0], '\\')) != NULL ) {
@@ -294,6 +317,12 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 	char *env_str;
 	char *bufp;
 	size_t nLen;
+
+#ifdef SDL12_COMPAT_STATIC
+	if (!LoadSDL20ForMain()) {
+		return 1;
+	}
+#endif	
 
 	/* Start up DDHELP.EXE before opening any files, so DDHELP doesn't
 	   keep them open.  This is a hack.. hopefully it will be fixed

@@ -1694,7 +1694,11 @@ SDL12Compat_ApplyQuirks(SDL_bool force_x11)
 /* DO NOT CALL THINGS THAT USE SDL ALLOCATORS HERE. It runs before main(), so app-supplied allocators are not set at this point.
    This means no SDL_Log, no hint subsystem, nothing that might call SDL_SetError! In fact, favor code in this file, using
    platform-specific #ifdefs, to calling into SDL2 at all, if you can help it. */
+#ifdef SDL12_COMPAT_STATIC
+int
+#else
 static int
+#endif
 LoadSDL20(void)
 {
     int okay = 1;
