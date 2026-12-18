@@ -14,7 +14,7 @@ on:
 jobs:
   linux:
     name: Linux AppImages
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - name: Clone Repository
         uses: actions/checkout@v7
@@ -22,20 +22,21 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y fuse
-          sudo apt-get install -y cmake libphysfs-dev libsdl1.2-dev libsdl-mixer1.2-dev libpng-dev libglew-dev
+          sudo apt-get install -y fuse3
+          sudo apt-get install -y cmake libphysfs-dev libsdl2-dev libpng-dev libglew-dev \
+            libflac-dev libmpg123-dev libogg-dev libvorbis-dev libfluidsynth-dev fluidsynth
 
       - name: Configure D1
         run: cmake -S d1 -B buildd1 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOpenGL_GL_PREFERENCE=LEGACY
 
       - name: Build D1
-        run: cmake --build buildd1
+        run: cmake --build buildd1 -j
 
       - name: Configure D2
         run: cmake -S d2 -B buildd2 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOpenGL_GL_PREFERENCE=LEGACY
 
       - name: Build D2
-        run: cmake --build buildd2
+        run: cmake --build buildd2 -j
 
       - name: Package AppImage
         run: ./contrib/packaging/linux/build_package.sh
