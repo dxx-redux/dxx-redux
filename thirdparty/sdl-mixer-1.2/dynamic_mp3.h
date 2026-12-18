@@ -43,7 +43,7 @@ typedef struct {
 #else
 	int (*mpg123_read)(mpg123_handle *mh, unsigned char *outmemory, size_t outmemsize, size_t *done );
 #endif
-	int (*mpg123_replace_reader_handle)( mpg123_handle *mh, ssize_t (*r_read) (void *, void *, size_t), off_t (*r_lseek)(void *, off_t, int), void (*cleanup)(void*) );
+	int (*mpg123_replace_reader_handle)( mpg123_handle *mh, mpg123_ssize_t (*r_read) (void *, void *, size_t), off_t (*r_lseek)(void *, off_t, int), void (*cleanup)(void*) );
 	off_t (*mpg123_seek)( mpg123_handle *mh, off_t sampleoff, int whence );
 	const char* (*mpg123_strerror)(mpg123_handle *mh);
 } mpg123_loader;

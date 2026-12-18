@@ -67,8 +67,8 @@ mpg_err(mpg123_handle* mpg, int code)
 
 /* we're gonna override mpg123's I/O with these wrappers for RWops */
 static
-ssize_t rwops_read(void* p, void* dst, size_t n) {
-    return (ssize_t)MP3_RWread((struct mp3file_t *)p, dst, 1, n);
+mpg123_ssize_t rwops_read(void* p, void* dst, size_t n) {
+    return (mpg123_ssize_t)MP3_RWread((struct mp3file_t *)p, dst, 1, n);
 }
 
 static
