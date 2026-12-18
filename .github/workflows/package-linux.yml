@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Clone Repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Install dependencies
         run: |
@@ -41,7 +41,7 @@ jobs:
         run: ./contrib/packaging/linux/build_package.sh
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux
           path: '*.tar.gz'
