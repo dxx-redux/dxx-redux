@@ -19,7 +19,7 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: 10.14
     steps:
       - name: Clone repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Fetch tags
         run: git fetch --tags
@@ -46,7 +46,7 @@ jobs:
         run: ./contrib/packaging/macos/build_package.sh
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: macos
           path: '*.zip'

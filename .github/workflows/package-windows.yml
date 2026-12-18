@@ -41,7 +41,7 @@ jobs:
             mingw-w64-x86_64-lld
 
       - name: Clone repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Configure D1
         run: CC=clang CXX=clang++ cmake -S d1 -B buildd1 -DCMAKE_BUILD_TYPE=RelWithDebInfo
@@ -62,13 +62,13 @@ jobs:
         run: ./contrib/packaging/windows/build_package.sh
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows
           path: '*.zip'
 
       - name: Upload symbol artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-symbols-msys-clang-${{ github.sha }}
           path: |
