@@ -105,7 +105,6 @@ if(WIN32)
         ${CMAKE_SOURCE_DIR}/arch/win32/d1x-rebirth.ico
         ${CMAKE_SOURCE_DIR}/arch/win32/d1x-rebirth.rc
         )
-    set(CMAKE_EXE_LINKER_FLAGS_DEBUG "${CMAKE_EXE_LINKER_FLAGS_DEBUG} /NODEFAULTLIB:msvcrt.lib")
     if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
         # The manifest has to be included through the .rc for compatibility with MSYS. However
         # MSVC will automatically generate a manifest using this method - which will cause a
@@ -172,15 +171,18 @@ if(OPENGL)
 endif()
 if(PNG)
     find_package(PNG REQUIRED)
+    list(APPEND EXTRA_LIBRARIES PNG::PNG)
 endif()
 target_include_directories(d1x-redux PUBLIC ${SDL_INCLUDE_DIR} ${PHYSFS_INCLUDE_DIR})
 target_link_libraries(d1x-redux PRIVATE 2d 3d arch_sdl iff maths mem misc texmap)
-target_link_libraries(d1x-redux PUBLIC ${OPENGL_LIBRARY} ${SDL_LIBRARY} ${SDL_MIXER_LIBRARY} ${PHYSFS_LIBRARY} ${PNG_LIBRARY} ${EXTRA_LIBRARIES})
+target_link_libraries(d1x-redux PUBLIC ${OPENGL_LIBRARY} ${SDL_LIBRARY} ${SDL_MIXER_LIBRARY} ${PHYSFS_LIBRARY} ${EXTRA_LIBRARIES})
 target_sources(d1x-redux PRIVATE vers_id.c)
 install(TARGETS d1x-redux RUNTIME DESTINATION .)
 
-if(MSVC AND NOT VCPKG_PREFIX STREQUAL "")
-    find_file(SDL2FILE NAMES SDL2.dll REQUIRED PATHS ${VCPKG_PREFIX}/bin)
+if(MSVC AND NOT VCPKG_INSTALLED_DIR STREQUAL "" AND NOT VCPKG_TARGET_TRIPLET STREQUAL "")
+    find_file(SDL2FILE NAMES SDL2.dll REQUIRED
+        PATHS "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin"
+        NO_DEFAULT_PATH)
     add_custom_command(TARGET d1x-redux POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${SDL2FILE}"
