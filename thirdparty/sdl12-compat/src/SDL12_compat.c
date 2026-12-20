@@ -228,6 +228,7 @@ static float SDL20_truncf(float x)
 #define SDL_SIMD_ALIGNED 0x00000008
 #endif
 
+#include "begin_code.h"
 typedef struct SDL12_Rect
 {
     Sint16 x;
@@ -965,6 +966,7 @@ typedef struct EventQueueType
     struct EventQueueType *next;
 } EventQueueType;
 
+#include "close_code.h"
 
 static Uint32 InitializedSubsystems20 = 0;
 static Uint32 LinkedSDL2VersionInt = 0;
