@@ -13,6 +13,9 @@
     "glew"
   ],
   "vcpkg-configuration": {
+    "overlay-triplets": [
+      "../contrib/vcpkg-triplets"
+    ],
     "default-registry": {
       "kind": "git",
       "baseline": "2d6a6cf3ac9a7cc93942c3d289a2f9c661a6f4a7",
