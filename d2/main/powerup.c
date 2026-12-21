@@ -624,9 +624,13 @@ int do_powerup(object *obj)
 					newdemo_record_laser_level(old_level, Players[Player_num].laser_level);
 				powerup_basic(10, 0, 10, LASER_SCORE, "Super Boost to Laser level %d",Players[Player_num].laser_level+1);
 				update_laser_weapon_info();
+				cancel_worse_delayed_primary(SUPER_LASER_INDEX);
 				if (Players[Player_num].primary_weapon!=LASER_INDEX)
 			      check_to_use_primary (SUPER_LASER_INDEX);
 				used=1;
+
+				if (Game_mode & GM_MULTI)
+					multi_send_ship_status();
 			}
 			if (!used && !(Game_mode & GM_MULTI) )
 				used = pick_up_energy();
