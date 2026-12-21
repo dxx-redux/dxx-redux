@@ -223,16 +223,32 @@ void InitWeaponOrdering ()
 	PlayerCfg.SecondaryOrder[i]=DefaultSecondaryOrder[i];
  }
 
+// Super Laser has its own place in the primary order, but isn't an actual weapon: it is the Laser above MAX_LASER_LEVEL.
+
+// The current primary weapon as it is listed in the primary order
+static int current_primary_in_order(void)
+{
+	if (Players[Player_num].primary_weapon == LASER_INDEX && Players[Player_num].laser_level > MAX_LASER_LEVEL)
+		return SUPER_LASER_INDEX;
+	return Players[Player_num].primary_weapon;
+}
+
+// The weapon to select for an entry of the primary order, or -1 for the kind of Laser the player doesn't have
+static int primary_from_order(int weapon_index)
+{
+	const int has_super_laser = Players[Player_num].laser_level > MAX_LASER_LEVEL;
+
+	if (weapon_index == LASER_INDEX)
+		return has_super_laser ? -1 : LASER_INDEX;
+	if (weapon_index == SUPER_LASER_INDEX)
+		return has_super_laser ? LASER_INDEX : -1;
+	return weapon_index;
+}
+
 void CyclePrimary ()
 {
-	int cur_order_slot, desired_weapon = Players[Player_num].primary_weapon, loop=0;
+	int cur_order_slot = POrderList(current_primary_in_order()), desired_weapon = Players[Player_num].primary_weapon, loop=0;
 	const int autoselect_order_slot = POrderList(255);
-	
-	// some remapping for SUPER LASER which is not an actual weapon type at all
-	if (Players[Player_num].primary_weapon == LASER_INDEX && Players[Player_num].laser_level > MAX_LASER_LEVEL)
-		cur_order_slot = POrderList(SUPER_LASER_INDEX);
-	else
-		cur_order_slot = POrderList(Players[Player_num].primary_weapon);
 	const int use_restricted_autoselect = (cur_order_slot < autoselect_order_slot) && (1 < autoselect_order_slot) && (PlayerCfg.CycleAutoselectOnly);
 
 	while (loop<(MAX_PRIMARY_WEAPONS+1))
@@ -252,17 +268,9 @@ void CyclePrimary ()
 				continue; // continue?
 			}
 		}
-		desired_weapon = PlayerCfg.PrimaryOrder[cur_order_slot]; // now that is the weapon next to our current one
-		// some remapping for SUPER LASER which is not an actual weapon type at all
-		if (desired_weapon == LASER_INDEX && Players[Player_num].laser_level > MAX_LASER_LEVEL)
+		desired_weapon = primary_from_order(PlayerCfg.PrimaryOrder[cur_order_slot]); // now that is the weapon next to our current one
+		if (desired_weapon == -1)
 			continue;
-		if (desired_weapon == SUPER_LASER_INDEX)
-		{
-			if (Players[Player_num].laser_level <= MAX_LASER_LEVEL)
-				continue;
-			else
-				desired_weapon = LASER_INDEX;
-		}
 		// select the weapon if we have it
 		if (player_has_weapon(Player_num, desired_weapon, 0) == HAS_ALL)
 		{
@@ -470,10 +478,10 @@ void classic_auto_select_weapon(int weapon_type)
 	if (weapon_type==0) {
 		r = player_has_weapon(Player_num, Players[Player_num].primary_weapon, 0);
 		if (r != HAS_ALL) {
-			int	cur_weapon;
+			int	cur_weapon, next_weapon;
 			int	try_again = 1;
 
-			cur_weapon = POrderList(Players[Player_num].primary_weapon);
+			cur_weapon = POrderList(current_primary_in_order());
 			cutpoint = POrderList (255);
 
 			while (try_again) {
@@ -501,13 +509,15 @@ void classic_auto_select_weapon(int weapon_type)
 				// if (PlayerCfg.PrimaryOrder[cur_weapon] == FUSION_INDEX)
 				//	continue;
 
-				if (PlayerCfg.PrimaryOrder[cur_weapon] == Players[Player_num].primary_weapon) {
+				next_weapon = primary_from_order(PlayerCfg.PrimaryOrder[cur_weapon]);
+
+				if (next_weapon == Players[Player_num].primary_weapon) {
 					HUD_init_message_literal(HM_DEFAULT, TXT_NO_PRIMARY);
 					select_weapon(0, 0, 0, 1);
 					try_again = 0;			// Tried all weapons!
 
-				} else if (PlayerCfg.PrimaryOrder[cur_weapon]!=255 && player_has_weapon(Player_num, PlayerCfg.PrimaryOrder[cur_weapon], 0) == HAS_ALL) {
-					select_weapon(PlayerCfg.PrimaryOrder[cur_weapon], 0, 1, 1 );
+				} else if (next_weapon != -1 && next_weapon != 255 && player_has_weapon(Player_num, next_weapon, 0) == HAS_ALL) {
+					select_weapon(next_weapon, 0, 1, 1 );
 					try_again = 0;
 				}
 			}
@@ -577,8 +587,9 @@ void auto_select_weapon(int weapon_type)
 	int selected_weapon = 0; 
 	int max_weapons = weapon_type == 0 ? MAX_PRIMARY_WEAPONS + 1 : MAX_SECONDARY_WEAPONS + 1; 
 	for(int i = 0; i < max_weapons; i++) {
-		int next_weapon = weapon_type == 0 ? PlayerCfg.PrimaryOrder[i] : PlayerCfg.SecondaryOrder[i];
+		int next_weapon = weapon_type == 0 ? primary_from_order(PlayerCfg.PrimaryOrder[i]) : PlayerCfg.SecondaryOrder[i];
 
+		if(next_weapon == -1) { continue; } // Not the player's kind of Laser
 		if(next_weapon == 255) { continue; } // Breakpoint in list
 		if(next_weapon == PROXIMITY_INDEX && weapon_type == 1) { continue; } // Don't autoselect proxies.  Ever.
 		if(player_has_weapon(Player_num, next_weapon, weapon_type) != HAS_ALL) { continue; } // Missing weapon or ammo
@@ -803,7 +814,7 @@ int pick_up_primary(int weapon_index)
 {
 	//ushort old_flags = Players[Player_num].primary_weapon_flags;
 	ushort flag = 1<<weapon_index;
-	int cutpoint, supposed_weapon=Players[Player_num].primary_weapon;
+	int cutpoint, supposed_weapon=current_primary_in_order();
 	const int suppress_autoselect = PlayerCfg.AutoselectOnlyOnce && PrimaryWeaponPickedUp;
 
 	if (weapon_index!=LASER_INDEX && Players[Player_num].primary_weapon_flags & flag) {		//already have
@@ -814,9 +825,6 @@ int pick_up_primary(int weapon_index)
 	Players[Player_num].primary_weapon_flags |= flag;
 
 	cutpoint=POrderList (255);
-
-	if (Players[Player_num].primary_weapon==LASER_INDEX && Players[Player_num].laser_level>=4)
-		supposed_weapon=SUPER_LASER_INDEX;  // allotment for stupid way of doing super laser
 
 	if (weapon_index != supposed_weapon)
 		PrimaryWeaponPickedUp = 1;
@@ -899,7 +907,7 @@ int check_to_use_primary(int weapon_index)
 //	Returns the amount picked up
 int pick_up_ammo(int class_flag,int weapon_index,int ammo_count)
 {
-	int max,cutpoint,supposed_weapon=Players[Player_num].primary_weapon;
+	int max,cutpoint;
 	int old_ammo=class_flag;		//kill warning
 
 	Assert(class_flag==CLASS_PRIMARY && weapon_index==VULCAN_INDEX);
@@ -921,11 +929,7 @@ int pick_up_ammo(int class_flag,int weapon_index,int ammo_count)
 	}
 	cutpoint=POrderList (255);
 
-	if (Players[Player_num].primary_weapon==LASER_INDEX && Players[Player_num].laser_level>=4)
-		supposed_weapon=SUPER_LASER_INDEX;  // allotment for stupid way of doing super laser
-
-
-	int primary_weapon_index = supposed_weapon;
+	int primary_weapon_index = current_primary_in_order();
 
 	if ( Players[Player_num].primary_weapon_flags&(1<<weapon_index)  && old_ammo==0 &&
 		POrderList(weapon_index)<cutpoint && POrderList(weapon_index)<POrderList(primary_weapon_index)) {
