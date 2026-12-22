@@ -5243,6 +5243,10 @@ int net_udp_start_game(void)
 	Netgame.numplayers = 0;
 	Netgame.numobservers = 0;
 
+	// Forget the delayed messages of the last game
+	next_obs_msg_to_send = cur_obs_msg = 0;
+	observer_message_offsets[0] = observer_message_lengths[0] = 0;
+
 	Network_status = NETSTAT_STARTING;
 
 	net_udp_set_game_mode(Netgame.gamemode, 0);
@@ -6440,9 +6444,11 @@ void add_message_to_obs_buffer(ubyte *data, int data_len, int needack) {
 		return;
 	}
 
-	// Find a spot for the message
+	// Find a spot for the message.  Go back to the start of the buffer at the end of it, but only
+	// once: after that, the start still holds unsent messages.
 	int bufslot = observer_message_offsets[cur_obs_msg] + observer_message_lengths[cur_obs_msg];
-	if(bufslot + data_len >= MAX_OBS_MESSAGES * MAX_MESSAGE_SIZE) {
+	if(bufslot + data_len >= MAX_OBS_MESSAGES * MAX_MESSAGE_SIZE &&
+		observer_message_offsets[cur_obs_msg] >= observer_message_offsets[next_obs_msg_to_send]) {
 		bufslot = 0;
 	}
 
