@@ -2959,7 +2959,6 @@ void net_udp_send_game_info(struct _sockaddr sender_addr, ubyte info_upid, ubyte
 		PUT_INTEL_SHORT(buf + len, DXX_VERSION_MAJORi); 						len += 2;
 		PUT_INTEL_SHORT(buf + len, DXX_VERSION_MINORi); 						len += 2;
 		PUT_INTEL_SHORT(buf + len, DXX_VERSION_MICROi); 						len += 2;
-		int to_player = -1; 
 		for (i = 0; i < MAX_PLAYERS+4; i++)
 		{
 			memcpy(&buf[len], Netgame.players[i].callsign, CALLSIGN_LEN+1); 	len += CALLSIGN_LEN+1;
@@ -2969,7 +2968,6 @@ void net_udp_send_game_info(struct _sockaddr sender_addr, ubyte info_upid, ubyte
 			buf[len] = Netgame.players[i].missilecolor;				len++;
 			if (!memcmp((struct _sockaddr *)&sender_addr, (struct _sockaddr *)&Netgame.players[i].protocol.udp.addr, sizeof(struct _sockaddr))) {
 				buf[len] = 1; len++; 
-				to_player = i; 
 			} else {
 				buf[len] = 0;							len++;
 			}
@@ -3079,7 +3077,7 @@ void net_udp_send_game_info(struct _sockaddr sender_addr, ubyte info_upid, ubyte
 		buf[len] = Netgame.NewSpawnAlgorithm; len++;
 
 		if(info_upid == UPID_SYNC) {
-			PUT_INTEL_INT(buf + len, player_tokens[to_player]); len += 4; 
+			PUT_INTEL_INT(buf + len, player_token); len += 4;
 			PUT_INTEL_INT(buf + len, netgame_token); len += 4; 
 		}
 
