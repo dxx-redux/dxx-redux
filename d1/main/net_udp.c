@@ -2476,6 +2476,7 @@ void net_udp_send_rejoin_sync(int player_num)
 	{
 		Network_player_added = 0;
 		Netgame.observers[UDP_sync_obsnum].connected = 1;
+		Netgame.observers[UDP_sync_obsnum].LastPacketTime = timer_query();
 		multi_send_obs_update(0, UDP_sync_obsnum);
 	}
 	else
@@ -4836,6 +4837,10 @@ int net_udp_send_sync(void)
 		net_udp_send_game_info(Netgame.players[i].protocol.udp.addr, UPID_SYNC, 0, player_tokens[i]);
 		connection_statuses[i].type = CONNT_DIRECT; 
 	}
+
+	// Observers' packets are ignored while waiting for slow players.  Don't time them out for that.
+	for (i=0; i<Netgame.max_numobservers; i++ )
+		Netgame.observers[i].LastPacketTime = timer_query();
 
 	net_udp_read_sync_packet(NULL, 0, Netgame.players[0].protocol.udp.addr); // Read it myself, as if I had sent it
 
