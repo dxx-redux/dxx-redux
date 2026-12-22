@@ -5338,6 +5338,9 @@ int net_udp_request_poll( newmenu *menu, d_event *event, void *userdata )
 	net_udp_listen();
 	net_udp_timeout_check(timer_query());
 
+	// With the broadcast delay on, observers are still in the last level.  Don't make them wait for its end.
+	check_obs_buffer(timer_query());
+
 	for (i = 0; i < N_players; i++)
 	{
 		if ((Players[i].connected == CONNECT_PLAYING) || (Players[i].connected == CONNECT_DISCONNECTED))
