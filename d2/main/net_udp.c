@@ -4765,7 +4765,7 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 
 	memcpy(temp_callsign, Players[Player_num].callsign, CALLSIGN_LEN+1);
 	
-	Player_num = -1;
+	Player_num = (Game_mode & GM_OBSERVER) ? OBSERVER_PLAYER_ID : -1;
 
 	for (i=0; i<MAX_PLAYERS; i++ )
 	{
@@ -4776,12 +4776,12 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 	for (i=0; i<N_players; i++ ) {
 		if ( Netgame.players[i].protocol.udp.isyou == 1 && (!d_stricmp( Netgame.players[i].callsign, temp_callsign)) )
 		{
-			if (Player_num!=-1) {
-				Int3(); // Hey, we've found ourselves twice
-				Network_status = NETSTAT_MENU;
-				return; 
-			}
 			if(!is_observer()) {
+				if (Player_num!=-1) {
+					Int3(); // Hey, we've found ourselves twice
+					Network_status = NETSTAT_MENU;
+					return;
+				}
 				change_playernum_to(i);
 			}
 		}
