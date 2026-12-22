@@ -1747,8 +1747,7 @@ int net_udp_endlevel(int *secret)
 
 	Network_status = NETSTAT_ENDLEVEL; // We are between levels
 	net_udp_listen();
-	if (!is_observer())
-		net_udp_send_endlevel_packet();
+	net_udp_send_endlevel_packet();
 
 	for (i=0; i<N_players; i++) 
 	{
@@ -2750,8 +2749,8 @@ void net_udp_send_endlevel_packet(void)
 {
 	int i = 0, j = 0, len = 0;
 
-	if (is_observer()) {
-		// Don't send this packet as observer.
+	if (is_observer() && !multi_i_am_master()) {
+		// Don't send this packet as observer.  The host has to, even when observing: the players wait for it.
 		return;
 	}
 
@@ -4669,7 +4668,10 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 
 	memcpy(temp_callsign, Players[Player_num].callsign, CALLSIGN_LEN+1);
 	
-	Player_num = (Game_mode & GM_OBSERVER) ? OBSERVER_PLAYER_ID : -1;
+	if (is_observer())
+		Player_num = data ? OBSERVER_PLAYER_ID : 0; // No data means this is the host reading its own sync
+	else
+		Player_num = -1;
 
 	for (i=0; i<MAX_PLAYERS; i++ )
 	{
@@ -4757,12 +4759,6 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 		}
 
 		Objects[Players[Player_num].objnum].type = OBJ_PLAYER;
-	} else {
-		if (Host_is_obs) {
-			Player_num = 0;
-		} else {
-			Player_num = OBSERVER_PLAYER_ID; // Kluge to prevent crashes
-		}
 	}
 
 	Network_status = NETSTAT_PLAYING;
@@ -5100,7 +5096,6 @@ abort:
 
 	// Remove players that aren't marked.
 	N_players = 0;
-    Host_is_obs = 0;
 	for (i=0; i<save_nplayers; i++ )	{
 		if (m[i].value)
 		{
@@ -5118,7 +5113,6 @@ abort:
 		{
 			if (i == 0) {
 				Netgame.host_is_obs = 1;
-                Host_is_obs = 1;
 				N_players++;
 				Game_mode |= GM_OBSERVER;
 				Current_obs_player = 0;

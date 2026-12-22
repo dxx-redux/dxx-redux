@@ -584,8 +584,6 @@ typedef struct netgame_info
 	ubyte						NewSpawnAlgorithm;
 } __pack__ netgame_info;
 
-extern int Host_is_obs; // Reminder for host only that they are an observer.  Do not set for other players or observers.
-
 // Events for observatory UI.
 #define OBSEV_NONE 0
 #define OBSEV_KILL 1
