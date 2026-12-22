@@ -4639,6 +4639,12 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 	
 	// This function is now called by all people entering the netgame.
 
+	// Observers get every sync the host sends.  While they are in a level, that is how they hear about a player
+	// who joins.  Once the level is over it is for the next one, and they ask for their own when they get there.
+	if (data && is_observer() && Network_status != NETSTAT_WAITING &&
+		(Network_status != NETSTAT_PLAYING || Control_center_destroyed))
+		return;
+
 	if (data)
 	{
 		int packet_valid = net_udp_process_game_info(data, data_len, sender_addr, 0, 1);

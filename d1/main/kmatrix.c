@@ -307,7 +307,9 @@ int kmatrix_handler(window *wind, d_event *event, kmatrix_screen *km)
 			for (i = 0; i < MAX_PLAYERS; i++)
 				if (Netgame.max_numobservers == 0 || i != OBSERVER_PLAYER_ID)
 					if (Players[i].connected)
-						if (Players[i].connected != CONNECT_END_MENU && Players[i].connected != CONNECT_DIED_IN_MINE)
+						// The last two come after this screen, but with the broadcast delay on they can be the first an observer hears
+						if (Players[i].connected != CONNECT_END_MENU && Players[i].connected != CONNECT_DIED_IN_MINE &&
+							Players[i].connected != CONNECT_WAITING && Players[i].connected != CONNECT_FOUND_SECRET)
 							km->playing = 1;
 			
 			// ... and let the reactor blow sky high!
