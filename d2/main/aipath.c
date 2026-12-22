@@ -149,9 +149,7 @@ int	Ai_path_debug=0;
 void move_towards_outside(point_seg *psegs, int *num_points, object *objp, int rand_flag)
 {
 	int	i;
-	point_seg	new_psegs[200];
-
-	Assert(*num_points < 200);
+	vms_vector	prev_point = psegs[0].point;	//	psegs[i-1].point before it was moved
 
 	for (i=1; i<*num_points-1; i++) {
 		int			new_segnum;
@@ -168,9 +166,9 @@ void move_towards_outside(point_seg *psegs, int *num_points, object *objp, int r
 		psegs[i].segnum = temp_segnum;
 		segnum = psegs[i].segnum;
 
-		vm_vec_sub(&a, &psegs[i].point, &psegs[i-1].point);
+		vm_vec_sub(&a, &psegs[i].point, &prev_point);
 		vm_vec_sub(&b, &psegs[i+1].point, &psegs[i].point);
-		vm_vec_sub(&c, &psegs[i+1].point, &psegs[i-1].point);
+		vm_vec_sub(&c, &psegs[i+1].point, &prev_point);
 		//	I don't think we can use quick version here and this is _very_ rarely called. --MK, 07/03/95
 		vm_vec_normalize_quick(&a);
 		vm_vec_normalize_quick(&b);
@@ -244,20 +242,13 @@ if (vm_vec_mag_quick(&e) < F1_0/2)
 			}
 		}
 
+		prev_point = psegs[i].point;
+
 		//	Only move towards outside if remained inside segment.
 		new_segnum = find_point_seg(&goal_pos, psegs[i].segnum);
-		if (new_segnum == psegs[i].segnum) {
-			new_psegs[i].point = goal_pos;
-			new_psegs[i].segnum = new_segnum;
-		} else {
-			new_psegs[i].point = psegs[i].point;
-			new_psegs[i].segnum = psegs[i].segnum;
-		}
-
+		if (new_segnum == psegs[i].segnum)
+			psegs[i].point = goal_pos;
 	}
-
-	for (i=1; i<*num_points-1; i++)
-		psegs[i] = new_psegs[i];
 }
 
 
