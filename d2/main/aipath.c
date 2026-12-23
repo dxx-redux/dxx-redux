@@ -162,7 +162,10 @@ void move_towards_outside(point_seg *psegs, int *num_points, object *objp, int r
 
 		// -- psegs[i].segnum = find_point_seg(&psegs[i].point, psegs[i].segnum);
 		temp_segnum = find_point_seg(&psegs[i].point, psegs[i].segnum);
-		Assert(temp_segnum != -1);
+		if (temp_segnum == -1) {	//	Not in the mine, so leave it alone.
+			prev_point = psegs[i].point;
+			continue;
+		}
 		psegs[i].segnum = temp_segnum;
 		segnum = psegs[i].segnum;
 
