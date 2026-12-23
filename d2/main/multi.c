@@ -5138,6 +5138,9 @@ void multi_do_guided (const ubyte *buf)
 	shortpos sp;
 #endif
 
+	if (pnum == Player_num)
+		return;
+
 	if (Guided_missile[(int)pnum]==NULL)
 	{
 		if (++fun>=50)
@@ -5158,9 +5161,13 @@ void multi_do_guided (const ubyte *buf)
 	}
 
 
-	if (Guided_missile[(int)pnum]-Objects<0 || Guided_missile[(int)pnum]-Objects > Highest_object_index)
+	// The missile can be gone without us noticing, for example with the last level
+	if (Guided_missile[(int)pnum]-Objects > Highest_object_index ||
+		Guided_missile[(int)pnum]->type != OBJ_WEAPON || Guided_missile[(int)pnum]->id != GUIDEDMISS_ID ||
+		Guided_missile[(int)pnum]->ctype.laser_info.parent_type != OBJ_PLAYER ||
+		Guided_missile[(int)pnum]->ctype.laser_info.parent_num != Players[(int)pnum].objnum)
 	{
-		Int3();  // Get Jason immediately!
+		Guided_missile[(int)pnum] = NULL;
 		return;
 	}
 

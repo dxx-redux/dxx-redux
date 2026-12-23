@@ -2174,11 +2174,15 @@ void release_guided_missile(int player_num)
 	  if (Guided_missile[player_num]==NULL)
 			return;
 
-		Missile_viewer = Guided_missile[player_num];
+		// It can be gone already, we only notice when the view from it is drawn
+		if (Guided_missile[player_num]->type==OBJ_WEAPON && Guided_missile[player_num]->id==GUIDEDMISS_ID && Guided_missile[player_num]->signature==Guided_missile_sig[player_num])
+		 {
+			Missile_viewer = Guided_missile[player_num];
 #ifdef NETWORK
-		if (Game_mode & GM_MULTI)
-		 multi_send_guided_info (Guided_missile[Player_num],1);
+			if (Game_mode & GM_MULTI)
+			 multi_send_guided_info (Guided_missile[Player_num],1);
 #endif
+		 }
 		if (Newdemo_state==ND_STATE_RECORDING)
 		 newdemo_record_guided_end();
 	 }
