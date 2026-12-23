@@ -831,7 +831,8 @@ int is_player_ip(struct _sockaddr addr, int pnum) {
 
 int is_observer_ip(struct _sockaddr addr) {
 	for (int i = 0; i < Netgame.max_numobservers; i++) {
-		if (is_same_addr(&Netgame.observers[i].protocol.udp.addr, &addr)) {
+		// Not while they are joining, or the host would ignore them when they give up and when they come back later
+		if (Netgame.observers[i].connected && is_same_addr(&Netgame.observers[i].protocol.udp.addr, &addr)) {
 			return 1;
 		}
 	}
@@ -1944,8 +1945,18 @@ void net_udp_welcome_player(UDP_sequence_packet *their)
 		return;
 	}
 
+	int obsnum = -1;
 	if(their->player.observer) {
-		if(Netgame.numobservers >= Netgame.max_numobservers) {
+		// An observer who comes back, for the next level for example, gets the same place again
+		for (i = 0; i < Netgame.max_numobservers; i++) {
+			if (is_same_addr(&Netgame.observers[i].protocol.udp.addr, &their->player.protocol.udp.addr)) {
+				obsnum = i;
+				break;
+			}
+			if (obsnum == -1 && !Netgame.observers[i].connected)
+				obsnum = i;
+		}
+		if(obsnum == -1) {
 			net_udp_dump_player(their->player.protocol.udp.addr, their->token, DUMP_FULL);
 			return;
 		}
@@ -1956,23 +1967,20 @@ void net_udp_welcome_player(UDP_sequence_packet *their)
 	Network_player_added = 0;
 
 	if(their->player.observer) {
-		Netgame.numobservers++;
-
-		int obsnum = 0;
-
-		while (Netgame.observers[obsnum].connected == 1) {
-			obsnum++;
-		}
-
 		UDP_sync_player = *their;
 		UDP_sync_player.player.connected = OBSERVER_PLAYER_ID;
 		UDP_sync_obsnum = obsnum;
 		Network_send_objects = 1;
 		Network_send_objnum = -1;
+		int came_back = Netgame.observers[obsnum].connected;
 		Netgame.observers[obsnum].LastPacketTime = timer_query();
 		Netgame.observers[obsnum].connected = 0; // Not yet connected, see net_udp_send_rejoin_sync
 		Netgame.observers[obsnum].protocol.udp.addr = their->player.protocol.udp.addr;
 		memcpy(Netgame.observers[obsnum].callsign, their->player.callsign, CALLSIGN_LEN+1);
+
+		// Take them off the players' lists until then too, in case they give up
+		if (came_back)
+			multi_send_obs_update(1, 0);
 
 		HUD_init_message(HM_MULTI, "%s is now observing.", UDP_sync_player.player.callsign);
 
@@ -5261,6 +5269,7 @@ int net_udp_start_game(void)
 	Netgame.protocol.udp.GameID=d_rand();
 
 	N_players = 0;
+	memset(Netgame.observers, 0, sizeof(Netgame.observers));
 
 	Endlevel_sequence = Control_center_destroyed = 0; 	
 	Netgame.game_status = NETSTAT_STARTING;
@@ -6735,8 +6744,6 @@ void check_observers(fix64 now) {
 		if (Netgame.observers[i].connected == 1) {
 			if (now - Netgame.observers[i].LastPacketTime > F1_0 * 10) {
 				memset(&Netgame.observers[i], 0, sizeof(netplayer_info));
-				Netgame.numobservers--;
-
 				changed_something = 1;
 			}
 		}
@@ -7462,11 +7469,7 @@ void net_udp_do_refuse_stuff (UDP_sequence_packet *their)
 	ClipRank (&their->player.rank);
 
 	if(their->player.observer) {
-		if(Netgame.numobservers < Netgame.max_numobservers) {
-			net_udp_welcome_player(their);
-		} else {
-			net_udp_dump_player(their->player.protocol.udp.addr, their->token, DUMP_FULL);
-		}
+		net_udp_welcome_player(their);
 		return;
 	}
 
@@ -7883,6 +7886,5 @@ void net_udp_process_obs_quit(ubyte *data, int data_len, struct _sockaddr sender
 		return;
 	}
 	memset(&Netgame.observers[obsnum], 0, sizeof(netplayer_info));
-	Netgame.numobservers--;
 	multi_send_obs_update(1, 0);
 }

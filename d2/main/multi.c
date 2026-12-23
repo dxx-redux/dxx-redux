@@ -2052,9 +2052,9 @@ void multi_send_message_end()
 			for (int i = 0; i < Netgame.max_numobservers; i++) {
 				if (Netgame.observers[i].connected == 1) {
 					net_udp_dump_player(Netgame.observers[i].protocol.udp.addr, 0, DUMP_KICKED);
+					memset(&Netgame.observers[i], 0, sizeof(netplayer_info));
 				}
 			}
-			Netgame.numobservers = 0; 
 			HUD_init_message(HM_MULTI, "All observers disconnected.");
 			multi_send_obs_update(1, 0);
 		}
@@ -6444,6 +6444,12 @@ void multi_new_bounty_target( int pnum )
 
 void multi_send_obs_update(ubyte event, ubyte event_data) {
 	if(! multi_i_am_master()) { return; }
+
+	// Always count them, so that the number can't get out of step with the list
+	Netgame.numobservers = 0;
+	for (int i = 0; i < Netgame.max_numobservers; i++)
+		if (Netgame.observers[i].connected)
+			Netgame.numobservers++;
 
 	multibuf[0] = MULTI_OBS_UPDATE; 
 	multibuf[1] = event;
