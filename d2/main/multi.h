@@ -251,6 +251,7 @@ extern int imulti_new_game; // True if we're starting a new game.
 
 extern int GetMyNetRanking();
 extern void ClipRank (ubyte *rank);
+extern void multi_copy_text (char *dest, const void *src, int len);
 int objnum_remote_to_local(int remote_obj, int owner);
 int objnum_local_to_remote(int local_obj, sbyte *owner);
 void map_objnum_local_to_remote(int local, int remote, int owner);

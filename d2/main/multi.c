@@ -647,6 +647,20 @@ void ClipRank (ubyte *rank)
 		*rank = 0;
 }
 
+// Copy up to len characters of text from a packet to dest, which must have room
+// for one more. The sender may have left out the final zero, or put in codes that
+// change the color or spacing of the text after it.
+void multi_copy_text (char *dest, const void *src, int len)
+{
+	int i;
+
+	memcpy(dest, src, len);
+	dest[len] = 0;
+	for (i = 0; dest[i]; i++)
+		if ((ubyte)dest[i] < ' ' && dest[i] != '\t')
+			dest[i] = ' ';
+}
+
 // The host or a preset file can set these to anything. Keep the ones used as
 // an index or a divisor within their limits.
 void multi_check_netgame (netgame_info *ng)
@@ -2237,7 +2251,14 @@ multi_do_fire(const ubyte *buf)
 
 void multi_do_message(const ubyte* cbuf)
 {
-	const char *buf = (const char *)cbuf;
+	char text[MAX_MESSAGE_LEN+3];
+	const char *buf = text;
+
+	if (cbuf[1] >= MAX_PLAYERS)
+		return;
+
+	memcpy(text, cbuf, 2);
+	multi_copy_text(text+2, cbuf+2, MAX_MESSAGE_LEN);
 
 	if (is_observer() && !PlayerCfg.ObsPlayerChat[get_observer_game_mode()]) {
 		multi_sending_message[(int)buf[1]] = 0;
@@ -2321,9 +2342,10 @@ void multi_do_obs_message(const ubyte* cbuf)
 		return;
 	}
 
-	const char* buf = (const char*)cbuf;
+	char text[CALLSIGN_LEN+2+MAX_MESSAGE_LEN+1];	// "name: message"
 
-	HUD_init_message(HM_MULTI, "%c%c%s", CC_COLOR, BM_XRGB(8, 8, 32), buf + 2);
+	multi_copy_text(text, cbuf+2, sizeof(text)-1);
+	HUD_init_message(HM_MULTI, "%c%c%s", CC_COLOR, BM_XRGB(8, 8, 32), text);
 }
 
 void
@@ -6450,7 +6472,7 @@ void multi_do_obs_update(const ubyte *buf) {
 		Netgame.max_numobservers = Netgame.numobservers;
 	}
 	for(int i = 0; i < Netgame.max_numobservers; i++) {
-		memcpy(&Netgame.observers[i].callsign, &buf[4+i*8], 8); 
+		multi_copy_text(Netgame.observers[i].callsign, &buf[4+i*8], 8);
 	}
 
 	// Someone joined
