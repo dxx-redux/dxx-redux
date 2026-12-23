@@ -1421,24 +1421,20 @@ RetryObjectLoading:
 // Read Coop Info
 	if (Game_mode & GM_MULTI_COOP)
 	{
-		player restore_players[MAX_PLAYERS];
+		player_rw restore_players[MAX_PLAYERS];
 		object restore_objects[MAX_PLAYERS];
 		int coop_got_nplayers = 0;
 
 		for (i = 0; i < MAX_PLAYERS; i++) 
 		{
-			player_rw *pl_rw;
 			object *obj;
 
 			// prepare arrays for mapping our players below
 			coop_player_got[i] = 0;
 
 			// read the stored players
-			MALLOC(pl_rw, player_rw, 1);
-			PHYSFS_read(fp, pl_rw, sizeof(player_rw), 1);
-			player_rw_swap(pl_rw, swap);
-			state_player_rw_to_player(pl_rw, &restore_players[i]);
-			d_free(pl_rw);
+			PHYSFS_read(fp, &restore_players[i], sizeof(player_rw), 1);
+			player_rw_swap(&restore_players[i], swap);
 
 			// make all (previous) player objects to ghosts but store them first for later remapping
 			obj = &Objects[restore_players[i].objnum];
@@ -1459,7 +1455,8 @@ RetryObjectLoading:
 					object *obj;
 					int sav_objnum = Players[i].objnum;
 					
-					memcpy(&Players[i], &restore_players[j], sizeof(player));
+					// what is not in player_rw, like the selected weapons, stays as it is
+					state_player_rw_to_player(&restore_players[j], &Players[i]);
 					Players[i].objnum = sav_objnum;
 					
 					coop_player_got[i] = 1;
