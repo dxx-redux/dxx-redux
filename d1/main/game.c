@@ -1383,13 +1383,8 @@ int mark_player_path_to_segment(int segnum)
 		return 0;
 	}
 
+	//	The points are only needed here, so leave them in the free part.
 	player_hide_index = Point_segs_free_ptr - Point_segs;
-	Point_segs_free_ptr += player_path_length;
-
-	if (Point_segs_free_ptr - Point_segs + MAX_PATH_LENGTH*2 > MAX_POINT_SEGS) {
-		ai_reset_all_paths();
-		return 0;
-	}
 
 	for (i=1; i<player_path_length; i++) {
 		int			segnum, objnum;
