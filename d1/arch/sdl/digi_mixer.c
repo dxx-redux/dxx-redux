@@ -67,14 +67,15 @@ int digi_mixer_init()
 	if (MIX_DIGI_DEBUG) con_printf(CON_DEBUG,"digi_init %d (SDL_Mixer)\n", MAX_SOUNDS);
 	if (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0) Error("SDL audio initialisation failed: %s.", SDL_GetError());
 
-	#ifdef __linux__
+	#if !defined(WIN32) && !defined(__APPLE__)
 	// Use the soundfont in the AppImage if no other sound font specified
 	Mix_Init(0); // hack to set soundfont_paths on Debian patched SDL-mixer
-	if (!Mix_EachSoundFont(digi_mixer_check_soundfont, NULL) && getenv("APPDIR"))
+	if (!Mix_EachSoundFont(digi_mixer_check_soundfont, NULL))
 	{
+		char *appdir = getenv("APPDIR");
 		char soundfonts[PATH_MAX];
 		snprintf(soundfonts, sizeof(soundfonts),
-			"%s/usr/share/sounds/sf3/default-GM.sf3", getenv("APPDIR"));
+			"%s/usr/share/sounds/sf3/default-GM.sf3", appdir ? appdir : "");
 		Mix_SetSoundFonts(soundfonts);
 	}
 	#endif
