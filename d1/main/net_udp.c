@@ -1616,7 +1616,7 @@ void net_udp_receive_sequence_packet(ubyte *data, UDP_sequence_packet *seq, stru
 	
 	seq->type = data[0];						len++;
 	seq->token = GET_INTEL_INT(data + len); len += 4;  
-	memcpy(seq->player.callsign, &(data[len]), CALLSIGN_LEN+1);	len += CALLSIGN_LEN+1;
+	multi_copy_text(seq->player.callsign, &(data[len]), CALLSIGN_LEN);	len += CALLSIGN_LEN+1;
 	seq->player.connected = data[len];				len++;   
 	memcpy (&(seq->player.rank),&(data[len]),1);			len++;
 	seq->player.color = data[len]; len++; 
@@ -1972,7 +1972,7 @@ void net_udp_welcome_player(UDP_sequence_packet *their)
 		Netgame.observers[obsnum].LastPacketTime = timer_query();
 		Netgame.observers[obsnum].connected = 0; // Not yet connected, see net_udp_send_rejoin_sync
 		Netgame.observers[obsnum].protocol.udp.addr = their->player.protocol.udp.addr;
-		strncpy((char*) &Netgame.observers[obsnum].callsign, (char*) &their->player.callsign, 8); 
+		memcpy(Netgame.observers[obsnum].callsign, their->player.callsign, CALLSIGN_LEN+1);
 
 		HUD_init_message(HM_MULTI, "%s is now observing.", UDP_sync_player.player.callsign);
 
@@ -3128,9 +3128,9 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
 		recv_game.program_iver[2] = GET_INTEL_SHORT(&(data[len]));			len += 2;
 		
 		recv_game.GameID = GET_INTEL_INT(&(data[len]));					len += 4;
-		memcpy(&recv_game.game_name, &(data[len]), NETGAME_NAME_LEN+1);			len += (NETGAME_NAME_LEN+1);
-		memcpy(&recv_game.mission_title, &(data[len]), MISSION_NAME_LEN+1);		len += (MISSION_NAME_LEN+1);
-		memcpy(&recv_game.mission_name, &(data[len]), 9);				len += 9;
+		multi_copy_text(recv_game.game_name, &(data[len]), NETGAME_NAME_LEN);			len += (NETGAME_NAME_LEN+1);
+		multi_copy_text(recv_game.mission_title, &(data[len]), MISSION_NAME_LEN);		len += (MISSION_NAME_LEN+1);
+		multi_copy_text(recv_game.mission_name, &(data[len]), 8);				len += 9;
 		recv_game.levelnum = GET_INTEL_INT(&(data[len]));				len += 4;
 		recv_game.gamemode = data[len];							len++;
 		recv_game.RefusePlayers = data[len];						len++;
@@ -3177,7 +3177,7 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
 
 		for (i = 0; i < MAX_PLAYERS+4; i++)
 		{
-			memcpy(&Netgame.players[i].callsign, &(data[len]), CALLSIGN_LEN+1);	len += CALLSIGN_LEN+1;
+			multi_copy_text(Netgame.players[i].callsign, &(data[len]), CALLSIGN_LEN);	len += CALLSIGN_LEN+1;
 			Netgame.players[i].connected = data[len];				len++;
 			Netgame.players[i].rank = data[len];					len++;
 			Netgame.players[i].color = data[len];					len++;
@@ -3200,9 +3200,9 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
 				len += sizeof(struct _sockaddr);
 			}
 		}
-		memcpy(&Netgame.game_name, &(data[len]), NETGAME_NAME_LEN+1);			len += (NETGAME_NAME_LEN+1);	
-		memcpy(&Netgame.mission_title, &(data[len]), MISSION_NAME_LEN+1);		len += (MISSION_NAME_LEN+1);
-		memcpy(&Netgame.mission_name, &(data[len]), 9);					len += 9;
+		multi_copy_text(Netgame.game_name, &(data[len]), NETGAME_NAME_LEN);			len += (NETGAME_NAME_LEN+1);
+		multi_copy_text(Netgame.mission_title, &(data[len]), MISSION_NAME_LEN);		len += (MISSION_NAME_LEN+1);
+		multi_copy_text(Netgame.mission_name, &(data[len]), 8);					len += 9;
 		Netgame.levelnum = GET_INTEL_INT(&(data[len]));					len += 4;
 		Netgame.gamemode = data[len];							len++;
 		Netgame.RefusePlayers = data[len];						len++;
@@ -3219,7 +3219,10 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
 		Netgame.ShowEnemyNames = GET_INTEL_SHORT(&(data[len]));				len += 2;
 		Netgame.BrightPlayers = GET_INTEL_SHORT(&(data[len]));				len += 2;
 		len += 2; // Spawn invul -- no longer used, but don't break tools
-		memcpy(Netgame.team_name, &(data[len]), 2*(CALLSIGN_LEN+1));			len += 2*(CALLSIGN_LEN+1);
+		for (i = 0; i < 2; i++)
+		{
+			multi_copy_text(Netgame.team_name[i], &(data[len]), CALLSIGN_LEN);	len += CALLSIGN_LEN+1;
+		}
 		for (i = 0; i < MAX_PLAYERS; i++)
 		{
 			Netgame.locations[i] = GET_INTEL_INT(&(data[len]));			len += 4;
