@@ -1833,7 +1833,9 @@ net_udp_new_player(UDP_sequence_packet *their)
 
 	pnum = their->player.connected;
 
-	Assert(pnum >= 0);
+	if (pnum < 0 || pnum >= MAX_PLAYERS)
+		return;
+
 	Assert(pnum < Netgame.max_numplayers);
 	
 	if (Newdemo_state == ND_STATE_RECORDING) {
@@ -3280,6 +3282,8 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
 		Netgame.team_color[1] = data[len];						len++;
 		Netgame.NewSpawnAlgorithm = data[len]; len++;
 
+		multi_check_netgame(&Netgame);
+
 		if (Netgame.host_is_obs) {
 			multi_make_player_ghost(0);
 		}
@@ -4621,7 +4625,10 @@ net_udp_set_game_mode(int gamemode, ubyte join_as_obs)
 	else if( gamemode == NETGAME_BOUNTY )
 		Game_mode = GM_NETWORK | GM_BOUNTY;
 	else
+	{
 		Int3();
+		Game_mode = GM_NETWORK;
+	}
 
 	if(join_as_obs) {
 		Game_mode |= GM_OBSERVER;
@@ -5363,6 +5370,12 @@ int net_udp_do_join_game(ubyte join_as_obs)
 	if (!load_mission_by_name(Netgame.mission_name))
 	{
 		nm_messagebox(NULL, 1, TXT_OK, TXT_MISSION_NOT_FOUND);
+		return 0;
+	}
+
+	if (Netgame.levelnum == 0 || Netgame.levelnum > Last_level || Netgame.levelnum < Last_secret_level)
+	{
+		nm_messagebox(NULL, 1, TXT_OK, TXT_NETLEVEL_NMATCH);
 		return 0;
 	}
 

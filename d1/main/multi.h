@@ -677,6 +677,9 @@ void add_observatory_damage_stat(int player_num, fix shields_delta, fix new_shie
 
 void reset_observatory_stats();
 
+// Limits the settings received from a host to what this game can handle
+extern void multi_check_netgame (netgame_info *ng);
+
 #define NUM_OBS_MODES 4
 extern const char* Obs_mode_names[NUM_OBS_MODES];
 
