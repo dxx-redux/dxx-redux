@@ -1638,7 +1638,10 @@ int ai_save_state(PHYSFS_file *fp)
 	}
 	PHYSFS_write(fp, &tmptime32, sizeof(fix), 1);
 	PHYSFS_write(fp, &Boss_dying, sizeof(int), 1);
-	PHYSFS_write(fp, &Boss_dying_sound_playing, sizeof(int), 1);
+	{
+		int temp = Boss_dying_sound_playing;	// only a byte, but an int in the savegame
+		PHYSFS_write(fp, &temp, sizeof(int), 1);
+	}
 	if (Boss_hit_time - GameTime64 < F1_0*(-18000))
 		tmptime32 = F1_0*(-18000);
 	else
