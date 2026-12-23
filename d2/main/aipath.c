@@ -955,8 +955,9 @@ void ai_follow_path(object *objp, int player_visibility, int previous_visibility
 	//--Int3_if(((aip->PATH_DIR == -1) || (aip->PATH_DIR == 1)));
 	//--Int3_if(((aip->cur_path_index >= 0) && (aip->cur_path_index < aip->path_length)));
 
-	goal_point = Point_segs[aip->hide_index + aip->cur_path_index].point;
-	dist_to_goal = vm_vec_dist_quick(&goal_point, &objp->pos);
+	//	A robot that turned around at the start of its path can be one point before it.
+	if (aip->cur_path_index < 0)
+		aip->cur_path_index = 0;
 
 	//	If running from player, only run until can't be seen.
 	if (ailp->mode == AIM_RUN_FROM_OBJECT) {
@@ -997,9 +998,7 @@ void ai_follow_path(object *objp, int player_visibility, int previous_visibility
 
 	//--Int3_if(((aip->cur_path_index >= 0) && (aip->cur_path_index < aip->path_length)));
 
-	if (aip->cur_path_index < 0) {
-		aip->cur_path_index = 0;
-	} else if (aip->cur_path_index >= aip->path_length) {
+	if (aip->cur_path_index >= aip->path_length) {
 		if (ailp->mode == AIM_RUN_FROM_OBJECT) {
 			create_n_segment_path(objp, AVOID_SEG_LENGTH, ConsoleObject->segnum);
 			ailp->mode = AIM_RUN_FROM_OBJECT;	//	It gets bashed in create_n_segment_path
@@ -1012,6 +1011,7 @@ void ai_follow_path(object *objp, int player_visibility, int previous_visibility
 		return;
 
 	goal_point = Point_segs[aip->hide_index + aip->cur_path_index].point;
+	dist_to_goal = vm_vec_dist_quick(&goal_point, &objp->pos);
 
 	//	If near goal, pick another goal point.
 	forced_break = 0;		//	Gets set for short paths.

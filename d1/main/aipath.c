@@ -655,8 +655,9 @@ if ((aip->hide_index + aip->path_length > Point_segs_free_ptr - Point_segs) && (
 	if ((aip->SUBMODE == AISM_HIDING) && (aip->behavior == AIB_HIDE))
 		return;
 
-	goal_point = Point_segs[aip->hide_index + aip->cur_path_index].point;
-	dist_to_goal = vm_vec_dist_quick(&goal_point, &objp->pos);
+	//	A robot that turned around at the start of its path can be one point before it.
+	if (aip->cur_path_index < 0)
+		aip->cur_path_index = 0;
 
 	//	If running from player, only run until can't be seen.
 	if (ailp->mode == AIM_RUN_FROM_OBJECT) {
@@ -693,9 +694,7 @@ if ((aip->hide_index + aip->path_length > Point_segs_free_ptr - Point_segs) && (
 		}
 	}
 
-	if (aip->cur_path_index < 0)
-		aip->cur_path_index = 0;
-	else if (aip->cur_path_index >= aip->path_length)
+	if (aip->cur_path_index >= aip->path_length)
               {
                 if (ailp->mode == AIM_RUN_FROM_OBJECT) {
 			create_n_segment_path(objp, AVOID_SEG_LENGTH, ConsoleObject->segnum);
@@ -709,6 +708,7 @@ if ((aip->hide_index + aip->path_length > Point_segs_free_ptr - Point_segs) && (
 		return;
 
 	goal_point = Point_segs[aip->hide_index + aip->cur_path_index].point;
+	dist_to_goal = vm_vec_dist_quick(&goal_point, &objp->pos);
 
 	//	If near goal, pick another goal point.
 	forced_break = 0;		//	Gets set for short paths.
