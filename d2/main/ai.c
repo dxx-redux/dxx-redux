@@ -789,11 +789,12 @@ _exit_cheat:
 
 		if (ready_to_fire(robptr, ailp)) {
 			int do_stuff = 0;
+			int pi = aip->hide_index + aip->cur_path_index + aip->PATH_DIR;
 			if (openable_doors_in_segment(obj->segnum) != -1)
 				do_stuff = 1;
-			else if (openable_doors_in_segment(Point_segs[aip->hide_index + aip->cur_path_index + aip->PATH_DIR].segnum) != -1)
+			else if (pi >= 0 && openable_doors_in_segment(Point_segs[pi].segnum) != -1)
 				do_stuff = 1;
-			else if (openable_doors_in_segment(Point_segs[aip->hide_index + aip->cur_path_index + 2*aip->PATH_DIR].segnum) != -1)
+			else if (pi + aip->PATH_DIR >= 0 && openable_doors_in_segment(Point_segs[pi + aip->PATH_DIR].segnum) != -1)
 				do_stuff = 1;
 
 			if (do_stuff) {
@@ -958,7 +959,7 @@ _exit_cheat:
 			int anger_level = 65;
 
 			if (aip->behavior == AIB_STATION)
-				if (Point_segs[aip->hide_index + aip->path_length - 1].segnum == aip->hide_segment) {
+				if (aip->path_length >= 1 && Point_segs[aip->hide_index + aip->path_length - 1].segnum == aip->hide_segment) {
 					anger_level = 64;
 				}
 

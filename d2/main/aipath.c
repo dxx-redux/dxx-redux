@@ -948,6 +948,10 @@ void ai_follow_path(object *objp, int player_visibility, int previous_visibility
 		}
 	}
 
+	//	Making a path can reset all paths, this one too.  Then there is nothing to follow until the next frame.
+	if (aip->path_length == 0)
+		return;
+
 	//--Int3_if(((aip->PATH_DIR == -1) || (aip->PATH_DIR == 1)));
 	//--Int3_if(((aip->cur_path_index >= 0) && (aip->cur_path_index < aip->path_length)));
 
@@ -980,7 +984,6 @@ void ai_follow_path(object *objp, int player_visibility, int previous_visibility
 					} else {
 						create_n_segment_path(objp, AVOID_SEG_LENGTH, -1);
 					}
-					Assert(aip->path_length != 0);
 					ailp->mode = AIM_RUN_FROM_OBJECT;	//	It gets bashed in create_n_segment_path
 					break;
 				}
@@ -1000,11 +1003,13 @@ void ai_follow_path(object *objp, int player_visibility, int previous_visibility
 		if (ailp->mode == AIM_RUN_FROM_OBJECT) {
 			create_n_segment_path(objp, AVOID_SEG_LENGTH, ConsoleObject->segnum);
 			ailp->mode = AIM_RUN_FROM_OBJECT;	//	It gets bashed in create_n_segment_path
-			Assert(aip->path_length != 0);
 		} else {
 			aip->cur_path_index = aip->path_length-1;
 		}
 	}
+
+	if (aip->path_length == 0)
+		return;
 
 	goal_point = Point_segs[aip->hide_index + aip->cur_path_index].point;
 
@@ -1033,7 +1038,6 @@ void ai_follow_path(object *objp, int player_visibility, int previous_visibility
 					if (player_visibility) {
 						create_n_segment_path(objp, 16 + d_rand() * 16, -1);
 						aip->path_length = polish_path(objp, &Point_segs[aip->hide_index], aip->path_length);
-						Assert(aip->path_length != 0);
 						ailp->mode = AIM_WANDER;	//	Special buddy mode.
 						//--Int3_if(((aip->cur_path_index >= 0) && (aip->cur_path_index < aip->path_length)));
 						return;
@@ -1052,7 +1056,7 @@ void ai_follow_path(object *objp, int player_visibility, int previous_visibility
 				//--Int3_if(((aip->cur_path_index >= 0) && (aip->cur_path_index < aip->path_length)));
 			} else if (aip->behavior == AIB_STATION) {
 				create_path_to_station(objp, 15);
-				if ((aip->hide_segment != Point_segs[aip->hide_index+aip->path_length-1].segnum) || (aip->path_length == 0)) {
+				if ((aip->path_length == 0) || (aip->hide_segment != Point_segs[aip->hide_index+aip->path_length-1].segnum)) {
 					ailp->mode = AIM_STILL;
 				} else {
 					//--Int3_if(((aip->cur_path_index >= 0) && (aip->cur_path_index < aip->path_length)));
@@ -1060,7 +1064,7 @@ void ai_follow_path(object *objp, int player_visibility, int previous_visibility
 				return;
 			} else if (ailp->mode == AIM_FOLLOW_PATH) {
 				create_path_to_player(objp, 10, 1);
-				if (aip->hide_segment != Point_segs[aip->hide_index+aip->path_length-1].segnum) {
+				if ((aip->path_length == 0) || (aip->hide_segment != Point_segs[aip->hide_index+aip->path_length-1].segnum)) {
 					ailp->mode = AIM_STILL;
 					return;
 				} else {

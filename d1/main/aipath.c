@@ -704,6 +704,10 @@ if ((aip->hide_index + aip->path_length > Point_segs_free_ptr - Point_segs) && (
 			aip->cur_path_index = aip->path_length-1;
               }
 
+	//	Making a path can reset all paths, this one too.  Then there is nothing to follow until the next frame.
+	if (aip->path_length == 0)
+		return;
+
 	goal_point = Point_segs[aip->hide_index + aip->cur_path_index].point;
 
 	//	If near goal, pick another goal point.
@@ -726,7 +730,7 @@ if ((aip->hide_index + aip->path_length > Point_segs_free_ptr - Point_segs) && (
 				return;		// Stay here until bonked or hit by player.
 			} else if (aip->behavior == AIB_STATION) {
 				create_path_to_station(objp, 15);
-				if (aip->hide_segment != Point_segs[aip->hide_index+aip->path_length-1].segnum) {
+				if ((aip->path_length == 0) || (aip->hide_segment != Point_segs[aip->hide_index+aip->path_length-1].segnum)) {
 					ailp->mode = AIM_STILL;
 				}
 				return;
