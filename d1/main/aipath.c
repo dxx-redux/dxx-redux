@@ -901,7 +901,7 @@ void ai_path_garbage_collect(void)
 	for (objnum=0; objnum <= Highest_object_index; objnum++) {
 		object	*objp = &Objects[objnum];
 
-		if ((objp->type == OBJ_ROBOT) && (objp->control_type == CT_AI)) {
+		if ((objp->type == OBJ_ROBOT) && ((objp->control_type == CT_AI) || (objp->control_type == CT_MORPH))) {
 			ai_static	*aip = &objp->ctype.ai_info;
 
 			if (aip->path_length) {
