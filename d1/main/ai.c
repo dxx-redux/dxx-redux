@@ -3307,5 +3307,7 @@ int ai_restore_state(PHYSFS_file *fp, int version, int swap, int rebirth)
 	Boss_hit_this_frame = PHYSFSX_readSXE32(fp, swap);
 	Boss_been_hit = PHYSFSX_readSXE32(fp, swap);
 
+	ai_check_loaded_paths();
+
 	return 1;
 }

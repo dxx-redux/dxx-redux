@@ -1332,6 +1332,54 @@ void maybe_ai_path_garbage_collect(void)
 }
 
 //	-----------------------------------------------------------------------------
+//	Check the robot paths from a savegame, and put Point_segs_free_ptr after the last one.
+void ai_check_loaded_paths(void)
+{
+	int		i, j, path_end = 0, overlap = 0;
+	ubyte		used[MAX_POINT_SEGS];
+
+	memset(used, 0, sizeof(used));
+
+	for (i=0; i<=Highest_object_index; i++) {
+		ai_static	*aip = &Objects[i].ctype.ai_info;
+
+		if (Objects[i].type != OBJ_ROBOT)
+			continue;
+
+		if ((aip->hide_index < 0) || (aip->path_length <= 0) || (aip->hide_index + aip->path_length > MAX_POINT_SEGS)) {
+			aip->hide_index = -1;
+			aip->path_length = 0;
+			continue;
+		}
+
+		if ((aip->cur_path_index < 0) || (aip->cur_path_index > aip->path_length))
+			aip->cur_path_index = 0;
+
+		for (j=aip->hide_index; j<aip->hide_index + aip->path_length; j++) {
+			if (used[j])
+				overlap = 1;
+			used[j] = 1;
+		}
+
+		if (path_end < aip->hide_index + aip->path_length)
+			path_end = aip->hide_index + aip->path_length;
+	}
+
+	//	The savegame is damaged.
+	//	Making a new path needs some room too.
+	if (overlap || (path_end + MAX_PATH_LENGTH*2 > MAX_POINT_SEGS)) {
+		for (i=0; i<=Highest_object_index; i++)
+			if (Objects[i].type == OBJ_ROBOT) {
+				Objects[i].ctype.ai_info.hide_index = -1;
+				Objects[i].ctype.ai_info.path_length = 0;
+			}
+		path_end = 0;
+	}
+
+	Point_segs_free_ptr = &Point_segs[path_end];
+}
+
+//	-----------------------------------------------------------------------------
 //	Reset all paths.  Do garbage collection.
 //	Should be called at the start of each level.
 void ai_reset_all_paths(void)

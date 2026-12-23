@@ -1796,9 +1796,8 @@ int ai_restore_state(PHYSFS_file *fp, int version, int swap)
 	}
 
 	if (version >= 15) {
-		int temp;
-		temp = PHYSFSX_readSXE32(fp, swap);
-		Point_segs_free_ptr = &Point_segs[temp];
+		PHYSFSX_readSXE32(fp, swap);	// Point_segs_free_ptr, which ai_check_loaded_paths sets
+		ai_check_loaded_paths();
 	} else
 		ai_reset_all_paths();
 
