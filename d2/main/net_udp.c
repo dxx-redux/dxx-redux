@@ -101,7 +101,7 @@ void net_udp_send_game_info(struct _sockaddr sender_addr, ubyte info_upid, ubyte
 void net_udp_send_netgame_update();
 void net_udp_do_refuse_stuff (UDP_sequence_packet *their);
 void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr sender_addr );
-void net_udp_read_object_packet( ubyte *data );
+void net_udp_read_object_packet( ubyte *data, int data_len );
 void net_udp_ping_frame(fix64 time);
 void net_udp_p2p_ping_frame(fix64 time); 
 void net_udp_process_ping(ubyte *data, int data_len, struct _sockaddr sender_addr);
@@ -2393,7 +2393,13 @@ int net_udp_verify_objects(int remote, int local)
 	return(1);
 }
 
-void net_udp_read_object_packet( ubyte *data )
+static void net_udp_object_sync_failed(void)
+{
+	Network_status = NETSTAT_MENU; // stop us from receiving more before message
+	nm_messagebox(NULL, 1, TXT_OK, TXT_NET_SYNC_FAILED);
+}
+
+void net_udp_read_object_packet( ubyte *data, int data_len )
 {
 	multi_received_objects = 1; 
 
@@ -2403,10 +2409,19 @@ void net_udp_read_object_packet( ubyte *data )
 	static int mode = 0, object_count = 0, my_pnum = 0;
 	int i = 0, segnum = 0, objnum = 0, remote_objnum = 0, nobj = 0, loc = 9;
 	
+	if (data_len < loc)
+		return;
+
 	nobj = GET_INTEL_INT(data + 5);
 
 	for (i = 0; i < nobj; i++)
 	{
+		if (loc + 9 > data_len)
+		{
+			net_udp_object_sync_failed();
+			return;
+		}
+
 		objnum = GET_INTEL_INT(data + loc);                         loc += 4;
 		obj_owner = data[loc];                                      loc += 1;
 		remote_objnum = GET_INTEL_INT(data + loc);                  loc += 4;
@@ -2414,8 +2429,7 @@ void net_udp_read_object_packet( ubyte *data )
 		// The owner is a player, or -1 for objects that came with the level
 		if (objnum != -2 && (obj_owner < (objnum == -1 ? 0 : -1) || obj_owner >= MAX_PLAYERS))
 		{
-			Network_status = NETSTAT_MENU; // stop us from receiving more before message
-			nm_messagebox(NULL, 1, TXT_OK, TXT_NET_SYNC_FAILED);
+			net_udp_object_sync_failed();
 			return;
 		}
 
@@ -2443,8 +2457,7 @@ void net_udp_read_object_packet( ubyte *data )
 			if (net_udp_verify_objects(remote_objnum, object_count))
 			{
 				// Failed to sync up 
-				Network_status = NETSTAT_MENU; // stop us from receiving more before message
-				nm_messagebox(NULL, 1, TXT_OK, TXT_NET_SYNC_FAILED);
+				net_udp_object_sync_failed();
 				return;
 			}
 		}
@@ -2466,6 +2479,11 @@ void net_udp_read_object_packet( ubyte *data )
 				objnum = obj_allocate();
 			}
 			if (objnum != -1) {
+				if (objnum < 0 || objnum >= MAX_OBJECTS || loc + sizeof(object_rw) > data_len)
+				{
+					net_udp_object_sync_failed();
+					return;
+				}
 				obj = &Objects[objnum];
 				if (obj->segnum != -1)
 					obj_unlink(objnum);
@@ -2479,6 +2497,11 @@ void net_udp_read_object_packet( ubyte *data )
 				segnum = obj->segnum;
 				obj->next = obj->prev = obj->segnum = -1;
 				obj->attached_obj = -1;
+				if (segnum > Highest_segment_index)
+				{
+					net_udp_object_sync_failed();
+					return;
+				}
 				if (segnum > -1)
 					obj_link(obj-Objects,segnum);
 				if (obj_owner == my_pnum) 
@@ -2488,6 +2511,8 @@ void net_udp_read_object_packet( ubyte *data )
 				else
 					object_owner[objnum] = -1;
 			}
+			else
+				loc += sizeof(object_rw); // no room for it, go on with the next one
 		} // For a standard onbject
 	} // For each object in packet
 }
@@ -3563,7 +3588,7 @@ void net_udp_process_packet(ubyte *data, struct _sockaddr sender_addr, int lengt
 			break;
 
 		case UPID_OBJECT_DATA:
-			net_udp_read_object_packet(data);
+			net_udp_read_object_packet(data, length);
 			break;
 
 		case UPID_PING:

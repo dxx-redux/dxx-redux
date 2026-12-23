@@ -356,6 +356,7 @@ extern int multi_sending_message[MAX_PLAYERS];
 extern int multi_defining_message;
 extern int multi_message_input_sub(int key);
 extern void multi_send_message_start();
+extern int multi_powerup_exists(int);
 extern int multi_powerup_is_4pack(int);
 extern void multi_message_feedback();
 

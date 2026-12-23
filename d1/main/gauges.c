@@ -3664,6 +3664,7 @@ void observer_maybe_show_death_log(int y) {
 		color = get_color_for_player(kle->killed_id, 0);
 		killed_color = BM_XRGB(selected_player_rgb[color].r,selected_player_rgb[color].g,selected_player_rgb[color].b);
 
+		killer[0] = reason[0] = '\0';
 		switch (kle->killer_type) {
 			case OBJ_WALL:
 				// You can die to a blastable wall and to lava which is considered a wall.
@@ -3783,6 +3784,7 @@ void observer_maybe_show_death_log(int y) {
 			int i = 0;
 
 			while (dtt != NULL && i < 3) {
+				killer[0] = reason[0] = '\0';
 				switch (dtt->killer_type) {
 					case OBJ_WALL:
 						if (dtt->damage_type == DAMAGE_LAVA) {

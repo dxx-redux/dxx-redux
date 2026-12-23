@@ -106,7 +106,9 @@ multi_can_move_robot(int objnum, int agitation)
 	else if (Objects[objnum].ctype.ai_info.REMOTE_OWNER == Player_num) // Already my robot!
 	{
 		int slot_num = Objects[objnum].ctype.ai_info.REMOTE_SLOT_NUM;
-		Assert((slot_num > -1) && (slot_num < MAX_ROBOTS_CONTROLLED));
+
+		if ((slot_num < 0) || (slot_num >= MAX_ROBOTS_CONTROLLED))
+			return 0;
 
 		if (robot_fired[slot_num]) {
 			rval = 0;
@@ -417,6 +419,8 @@ multi_send_robot_position(int objnum, int force)
 	// Send robot position to other player(s).  Includes a byte
 	// value describing whether or not they fired a weapon
 
+	int slot;
+
 	if (!(Game_mode & GM_MULTI))
 		return;
 
@@ -436,9 +440,13 @@ multi_send_robot_position(int objnum, int force)
 
 //	Objects[objnum].phys_info.drag = Robot_info[Objects[objnum].id].drag; // Set drag to normal
 
-	robot_last_send_time[Objects[objnum].ctype.ai_info.REMOTE_SLOT_NUM] = GameTime64;
+	slot = Objects[objnum].ctype.ai_info.REMOTE_SLOT_NUM;
+	if ((slot < 0) || (slot >= MAX_ROBOTS_CONTROLLED))
+		return;
 
-	robot_send_pending[Objects[objnum].ctype.ai_info.REMOTE_SLOT_NUM] = 1+force;
+	robot_last_send_time[slot] = GameTime64;
+
+	robot_send_pending[slot] = 1+force;
 
 	return;
 }
@@ -473,7 +481,8 @@ multi_send_robot_fire(int objnum, int gun_num, vms_vector *fire)
 	if (Objects[objnum].ctype.ai_info.REMOTE_OWNER == Player_num)
 	{
 		int slot = Objects[objnum].ctype.ai_info.REMOTE_SLOT_NUM;
-		Assert((slot >= 0) && (slot < MAX_ROBOTS_CONTROLLED));
+		if ((slot < 0) || (slot >= MAX_ROBOTS_CONTROLLED))
+			return;
 		if (robot_fired[slot] != 0)
 			Int3(); // ROB!
 		memcpy(robot_fire_buf[slot], multibuf, loc);
@@ -607,6 +616,8 @@ multi_do_claim_robot(const ubyte *buf)
 	char pnum;
 
 	pnum = buf[1];
+	if (pnum == Player_num) // nobody else can claim a robot for us
+		return;
 
 	remote_botnum = GET_INTEL_SHORT(buf + 2);
 	botnum = objnum_remote_to_local(remote_botnum, (sbyte)buf[4]);
@@ -643,6 +654,8 @@ multi_do_release_robot(const ubyte *buf)
 	char pnum;
 
 	pnum = buf[1];
+	if (pnum == Player_num)
+		return;
 
 	remote_botnum = GET_INTEL_SHORT(buf + 2);
 	botnum = objnum_remote_to_local(remote_botnum, (sbyte)buf[4]);
@@ -679,6 +692,8 @@ multi_do_robot_position(const ubyte *buf)
 #endif
 
 	pnum = buf[loc];										loc += 1;
+	if (pnum == Player_num)
+		return;
 
 	remote_botnum = GET_INTEL_SHORT(buf + loc);
 	botnum = objnum_remote_to_local(remote_botnum, (sbyte)buf[loc+2]); loc += 3;
@@ -741,7 +756,7 @@ multi_do_robot_fire(const ubyte *buf)
 	fire.y = (fix)INTEL_INT((int)fire.y);
 	fire.z = (fix)INTEL_INT((int)fire.z);
 
-	if ((botnum < 0) || (botnum > Highest_object_index) || (Objects[botnum].type != OBJ_ROBOT) || (Objects[botnum].flags & OF_EXPLODING))
+	if ((botnum < 0) || (botnum > Highest_object_index) || (Objects[botnum].type != OBJ_ROBOT) || (Objects[botnum].flags & OF_EXPLODING) || (gun_num < -1))
 	{
 		return;
 	}
@@ -874,7 +889,7 @@ multi_do_create_robot(const ubyte *buf)
 
 	objnum = GET_INTEL_SHORT(buf + 3);
 
-	if ((pnum < 0) || (objnum < 0) || (fuelcen_num < 0) || (fuelcen_num >= Num_fuelcenters) || (pnum >= N_players))
+	if ((pnum < 0) || (objnum < 0) || (fuelcen_num < 0) || (fuelcen_num >= Num_fuelcenters) || (pnum >= N_players) || (type >= N_robot_types))
 	{
 		Int3(); // Bogus data
 		return;
@@ -1050,7 +1065,7 @@ void multi_do_respawn_robot(const ubyte *buf) {
 	short robjnum = GET_INTEL_SHORT(buf + loc);    loc += 2; 
 	behavior      = buf[loc];                      loc += 1; 
 
-	if (rplr >= MAX_PLAYERS)
+	if (rplr >= MAX_PLAYERS || id >= N_robot_types || segnum < 0 || segnum > Highest_segment_index)
 		return;
 
 	short objnum = respawn_robot(id, segnum, pos, orient, size, behavior); 
@@ -1148,7 +1163,7 @@ multi_do_boss_actions(const ubyte *buf)
 				int teleport_segnum;
 				vms_vector boss_dir;
 
-				if ((secondary < 0) || (secondary > Num_boss_teleport_segs))
+				if ((secondary < 0) || (secondary >= Num_boss_teleport_segs))
 				{
 					Int3(); // Bad segnum for boss teleport, ROB!!
 					return;
@@ -1190,7 +1205,7 @@ multi_do_boss_actions(const ubyte *buf)
 		case 3: // Gate in robots!
 			{
 				// Do some validity checking
-				if ( (remote_objnum >= MAX_OBJECTS) || (remote_objnum < 0) || (segnum < 0) || (segnum > Highest_segment_index) )
+				if ( (remote_objnum >= MAX_OBJECTS) || (remote_objnum < 0) || (segnum < 0) || (segnum > Highest_segment_index) || (secondary >= N_robot_types) )
 				{
 					Int3(); // See Rob, bad data in boss gate action message
 					return;
@@ -1239,6 +1254,12 @@ multi_do_create_robot_powerups(const ubyte *buf)
 
 	Assert((pnum >= 0) && (pnum < N_players));
 
+	if (del_obj.segnum < 0 || del_obj.segnum > Highest_segment_index)
+		return;
+	if (del_obj.contains_type == OBJ_POWERUP ? !multi_powerup_exists(del_obj.contains_id) :
+		(del_obj.contains_type != OBJ_ROBOT || del_obj.contains_id < 0 || del_obj.contains_id >= N_robot_types))
+		return;
+
 	Net_create_loc = 0;
 	d_srand(1245L);
 
@@ -1254,7 +1275,7 @@ multi_do_create_robot_powerups(const ubyte *buf)
 	{
 		short s;
 		
-		s = GET_INTEL_SHORT(buf + loc);
+		s = i < MAX_ROBOT_POWERUPS ? GET_INTEL_SHORT(buf + loc) : -1; // The message has no room for more
 		if ( s != -1)
 			map_objnum_local_to_remote((short)Net_create_objnums[i], s, pnum);
 		else

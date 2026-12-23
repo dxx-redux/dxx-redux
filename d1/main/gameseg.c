@@ -1074,7 +1074,10 @@ void extract_shortpos(object *objp, shortpos *spp, int swap_bytes)
 
 	segnum = spp->segment;
 
-	Assert((segnum >= 0) && (segnum <= Highest_segment_index));
+	if ((segnum < 0) || (segnum > Highest_segment_index)) {
+		Int3();
+		return;
+	}
 
 	objp->pos.x = (spp->xo << RELPOS_PRECISION) + Vertices[Segments[segnum].verts[0]].x;
 	objp->pos.y = (spp->yo << RELPOS_PRECISION) + Vertices[Segments[segnum].verts[0]].y;

@@ -2139,6 +2139,12 @@ multi_do_fire(const ubyte *buf)
 	weapon = (int)buf[2];
 	flags = buf[4];
 	Network_laser_track = GET_INTEL_SHORT(buf + 6);
+	if (Network_laser_track < 0 || Network_laser_track > Highest_object_index)
+		Network_laser_track = -1;
+
+	// No such laser level or primary weapon
+	if (buf[3] > MAX_LASER_LEVEL || (weapon >= MAX_PRIMARY_WEAPONS && weapon < MISSILE_ADJUST))
+		return;
 
 	/* CED sniperpackets */
 	vms_vector shot_orientation;
@@ -2286,8 +2292,7 @@ multi_do_reappear(const ubyte *buf)
 
 	objnum = GET_INTEL_SHORT(buf + 2);
 
-	Assert(objnum >= 0);
-	if (pnum != Objects[objnum].id)
+	if (objnum < 0 || objnum > Highest_object_index || pnum != Objects[objnum].id)
 		return;
 
 	// CED -- Not helping -- makes other bug worse -- coopfix
@@ -2312,7 +2317,7 @@ multi_do_player_explode(const ubyte *buf)
 	int count;
 	int pnum;
 	int i;
-	char remote_created;
+	int remote_created;
 
 	pnum = buf[1];
 
@@ -2362,6 +2367,8 @@ multi_do_player_explode(const ubyte *buf)
 	//      objp->pos = *(vms_vector *)(buf+28);                // 12 bytes
 
 	remote_created = buf[count++]; // How many did the other guy create?
+	if (remote_created > MAX_NET_CREATE_OBJECTS)
+		remote_created = MAX_NET_CREATE_OBJECTS;
 
 	Net_create_loc = 0;
 
@@ -2502,7 +2509,7 @@ void multi_do_controlcen_destroy(const ubyte *buf)
 		else
 			HUD_init_message_literal(HM_MULTI, TXT_CONTROL_DESTROYED);
 
-		if (objnum != -1)
+		if (objnum >= 0 && objnum <= Highest_object_index && Objects[objnum].type == OBJ_CNTRLCEN)
 			net_destroy_controlcen(Objects+objnum);
 		else
 			net_destroy_controlcen(NULL);
@@ -2835,6 +2842,8 @@ multi_do_door_open(const ubyte *buf)
 		}
 		return;
 	}
+	else if (w->type != WALL_DOOR)
+		return;
 	else if (w->state != WALL_DOOR_OPENING)
 	{
 		wall_open_door(seg, side);
@@ -2869,6 +2878,9 @@ multi_do_controlcen_fire(const ubyte *buf)
 	gun_num = buf[count];                       count += 1;
 	objnum = GET_INTEL_SHORT(buf + count);      count += 2;
 
+	if (objnum < 0 || objnum > Highest_object_index || Objects[objnum].type != OBJ_CNTRLCEN || gun_num >= MAX_CONTROLCEN_GUNS)
+		return;
+
  	Laser_create_new_easy(&to_target, &Objects[objnum].ctype.reactor_info.gun_pos[gun_num], objnum, CONTROLCEN_WEAPON_NUM, 1);
 }
 
@@ -2881,7 +2893,7 @@ multi_do_create_powerup(const ubyte *buf)
 	int pnum;
 	int count = 1;
 	vms_vector new_pos;
-	char powerup_type;
+	ubyte powerup_type;
 
 	if (Endlevel_sequence || Control_center_destroyed)
 		return;
@@ -2891,7 +2903,7 @@ multi_do_create_powerup(const ubyte *buf)
 	segnum = GET_INTEL_SHORT(buf + count); count += 2;
 	objnum = GET_INTEL_SHORT(buf + count); count += 2;
 
-	if ((segnum < 0) || (segnum > Highest_segment_index)) {
+	if ((segnum < 0) || (segnum > Highest_segment_index) || !multi_powerup_exists(powerup_type)) {
 		Int3();
 		return;
 	}
@@ -2942,7 +2954,7 @@ multi_do_play_sound(const ubyte *buf)
 	int sound_num = buf[2];
 	fix volume = buf[3] << 12;
 
-	if (!Players[pnum].connected)
+	if (!Players[pnum].connected || sound_num >= MAX_SOUNDS)
 		return;
 
 	Assert(Players[pnum].objnum >= 0);
@@ -3005,7 +3017,7 @@ void multi_do_hostage_door_status(const ubyte *buf)
 	wallnum = GET_INTEL_SHORT(buf + count);     count += 2;
 	hps = GET_INTEL_INT(buf + count);           count += 4;
 
-	if ((wallnum < 0) || (wallnum > Num_walls) || (hps < 0) || (Walls[wallnum].type != WALL_BLASTABLE))
+	if ((wallnum < 0) || (wallnum >= Num_walls) || (hps < 0) || (Walls[wallnum].type != WALL_BLASTABLE))
 	{
 		Int3(); // Non-terminal, see Rob
 		return;
@@ -4456,6 +4468,17 @@ void multi_do_powcap_update (const ubyte *buf)
 #define POWERUPADJUSTS 2
 int PowerupAdjustMapping[]={11,19};
 
+static int multi_vclip_exists (int num)
+{
+	return num >= 0 && num < VCLIP_MAXNUM && Vclip[num].num_frames > 0;
+}
+
+// Does the game have a powerup with this number?
+int multi_powerup_exists (int id)
+{
+	return id >= 0 && id < N_powerup_types && multi_vclip_exists(Powerup_info[id].vclip_num);
+}
+
 int multi_powerup_is_4pack (int id)
 {
 	int i;
@@ -4838,6 +4861,10 @@ void multi_do_ship_status( const ubyte *buf )
 {
 	if (is_observer())
 	{
+		// The display looks these up in tables
+		if (buf[2] > MAX_LASER_LEVEL || buf[8] >= MAX_PRIMARY_WEAPONS || buf[20] >= MAX_SECONDARY_WEAPONS)
+			return;
+
 		Players[buf[1]].laser_level = buf[2];
 		Players[buf[1]].flags = GET_INTEL_SHORT(buf + 3);
 		Players[buf[1]].primary_ammo[1] = GET_INTEL_SHORT(buf + 5);
@@ -4999,6 +5026,7 @@ void multi_do_save_game(const ubyte *buf)
 	slot = *(ubyte *)(buf+count);			count += 1;
 	id = GET_INTEL_INT(buf+count);			count += 4;
 	memcpy( desc, &buf[count], 20 );		count += 20;
+	desc[20] = 0;
 
 	multi_save_game( slot, id, desc );
 }
@@ -5791,6 +5819,9 @@ multi_do_create_explosion2(const ubyte *buf)
 
 	size = GET_INTEL_INT(buf + count); count += 4;
 	type = GET_INTEL_INT(buf + count); count += 4;
+
+	if (!multi_vclip_exists(type))
+		return;
 
 	object_create_explosion(segnum, &new_pos, size, type);
 }
