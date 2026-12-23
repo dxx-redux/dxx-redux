@@ -5252,6 +5252,33 @@ void multi_do_wall_status (const ubyte *buf)
 	if ((type == WALL_DOOR || type == WALL_BLASTABLE) && Walls[wallnum].type != type)
 		return;
 
+	// We saw this one start, so it gets there by itself.  It could have been unlocked before, though
+	if (wall_is_moving(wallnum))
+	{
+		if (type == WALL_DOOR)
+			Walls[wallnum].flags = (flag & ~WALL_DOOR_OPENED) | (Walls[wallnum].flags & WALL_DOOR_OPENED);
+		return;
+	}
+
+	// The others that were moving when we joined aren't in our lists, so skip to the end.
+	// A trigger for walls can cloak a door, too
+	if (type == WALL_DOOR && state != WALL_DOOR_CLOAKING && state != WALL_DOOR_DECLOAKING)
+	{
+		if (state != WALL_DOOR_OPEN && state != WALL_DOOR_CLOSED)
+		{
+			state = WALL_DOOR_CLOSED;
+			flag &= ~WALL_DOOR_OPENED;
+		}
+	}
+	else
+	{
+		if (state == WALL_DOOR_CLOAKING)
+			type = WALL_OPEN;
+		else if (state == WALL_DOOR_DECLOAKING)
+			type = WALL_CLOSED;
+		state = WALL_DOOR_CLOSED;
+	}
+
 	Walls[wallnum].type=type;
 	Walls[wallnum].flags=flag;
 	//Assert(state <= 4);

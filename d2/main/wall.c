@@ -486,7 +486,7 @@ void wall_open_door(segment *seg, int side)
 void start_wall_cloak(segment *seg, int side)
 {
 	wall *w;
-	cloaking_wall *d;
+	cloaking_wall *d = NULL;
 	int Connectside;
 	segment *csegp;
 	int i, cwall_num;
@@ -507,39 +507,33 @@ void start_wall_cloak(segment *seg, int side)
 
 	if (w->state == WALL_DOOR_DECLOAKING) {	//decloaking, so reuse door
 
-		int i;
-
-		d = NULL;
-
 		for (i=0;i<Num_cloaking_walls;i++) {		//find door
-
-			d = &CloakingWalls[i];
-	
-			if (d->front_wallnum==w-Walls || d->back_wallnum==w-Walls )
+			if (CloakingWalls[i].front_wallnum==w-Walls || CloakingWalls[i].back_wallnum==w-Walls ) {
+				d = &CloakingWalls[i];
+				d->time = CLOAKING_WALL_TIME - d->time;
 				break;
+			}
 		}
-
-		Assert(i<Num_cloaking_walls);				//didn't find door!
-		Assert( d!=NULL ); // Get John!
-
-		d->time = CLOAKING_WALL_TIME - d->time;
-
 	}
-	else if (w->state == WALL_DOOR_CLOSED) {	//create new door
-		d = &CloakingWalls[Num_cloaking_walls];
-		d->time = 0;
+	else if (w->state != WALL_DOOR_CLOSED) {
+		Int3();		//unexpected wall state
+		return;
+	}
+
+	if (d == NULL) {	//create new door, also if it wasn't found (likely in multiplayer)
 		if (Num_cloaking_walls >= MAX_CLOAKING_WALLS) {		//no more!
 			Int3();		//ran out of cloaking wall slots
 			w->type = WALL_OPEN;
-			if (cwall_num > -1)
+			w->state = WALL_DOOR_CLOSED;
+			if (cwall_num > -1) {
 				Walls[cwall_num].type = WALL_OPEN;
+				Walls[cwall_num].state = WALL_DOOR_CLOSED;
+			}
 			return;
 		}
+		d = &CloakingWalls[Num_cloaking_walls];
+		d->time = 0;
 		Num_cloaking_walls++;
-	}
-	else {
-		Int3();		//unexpected wall state
-		return;
 	}
 
 	w->state = WALL_DOOR_CLOAKING;
@@ -571,7 +565,7 @@ void start_wall_cloak(segment *seg, int side)
 void start_wall_decloak(segment *seg, int side)
 {
 	wall *w;
-	cloaking_wall *d;
+	cloaking_wall *d = NULL;
 	int Connectside;
 	segment *csegp;
 	int i, cwall_num;
@@ -585,56 +579,49 @@ void start_wall_decloak(segment *seg, int side)
 	if (w->type == WALL_CLOSED || w->state == WALL_DOOR_DECLOAKING)		//already closed or decloaking
 		return;
 
+	csegp = &Segments[seg->children[side]];
+	Connectside = find_connect_side(seg, csegp);
+	Assert(Connectside != -1);
+	cwall_num = csegp->sides[Connectside].wall_num;
+
 	if (w->state == WALL_DOOR_CLOAKING) {	//cloaking, so reuse door
 
-		int i;
-
-		d = NULL;
-
 		for (i=0;i<Num_cloaking_walls;i++) {		//find door
-
-			d = &CloakingWalls[i];
-	
-			if (d->front_wallnum==w-Walls || d->back_wallnum==w-Walls )
+			if (CloakingWalls[i].front_wallnum==w-Walls || CloakingWalls[i].back_wallnum==w-Walls ) {
+				d = &CloakingWalls[i];
+				d->time = CLOAKING_WALL_TIME - d->time;
 				break;
+			}
 		}
-
-		Assert(i<Num_cloaking_walls);				//didn't find door!
-		Assert( d!=NULL ); // Get John!
-
-		d->time = CLOAKING_WALL_TIME - d->time;
-
 	}
-	else if (w->state == WALL_DOOR_CLOSED) {	//create new door
-		d = &CloakingWalls[Num_cloaking_walls];
-		d->time = 0;
+	else if (w->state != WALL_DOOR_CLOSED) {
+		Int3();		//unexpected wall state
+		return;
+	}
+
+	if (d == NULL) {	//create new door, also if it wasn't found (likely in multiplayer)
 		if (Num_cloaking_walls >= MAX_CLOAKING_WALLS) {		//no more!
 			Int3();		//ran out of cloaking wall slots
+			w->state = WALL_DOOR_CLOSED;
+			if (cwall_num > -1)
+				Walls[cwall_num].state = WALL_DOOR_CLOSED;
 			/* what is this _doing_ here?
 			w->type = WALL_CLOSED;
 			Walls[csegp->sides[Connectside].wall_num].type = WALL_CLOSED;
 			*/
 			return;
 		}
+		d = &CloakingWalls[Num_cloaking_walls];
+		d->time = 0;
 		Num_cloaking_walls++;
-	}
-	else {
-		Int3();		//unexpected wall state
-		return;
 	}
 
 	w->state = WALL_DOOR_DECLOAKING;
-
-	// So that door can't be shot while opening
-	csegp = &Segments[seg->children[side]];
-	Connectside = find_connect_side(seg, csegp);
-	Assert(Connectside != -1);
-	cwall_num = csegp->sides[Connectside].wall_num;
 	if (cwall_num > -1)
 		Walls[cwall_num].state = WALL_DOOR_DECLOAKING;
 
 	d->front_wallnum = seg->sides[side].wall_num;
-	d->back_wallnum = csegp->sides[Connectside].wall_num;
+	d->back_wallnum = cwall_num;
 
 	Assert( seg-Segments != -1);
 
@@ -771,13 +758,21 @@ void wall_close_door(segment *seg, int side)
 				break;
 		}
 
-		Assert(i<Num_open_doors);				//didn't find door!
-		Assert( d!=NULL ); // Get John!
-
-		d->time = WallAnims[w->clip_num].play_time - d->time;
-
-		if (d->time < 0)
+		if (i>=Num_open_doors) // likely in multiplayer
+		{
+			if (Num_open_doors >= MAX_DOORS - 1)
+				return;
+			d = &ActiveDoors[Num_open_doors];
 			d->time = 0;
+			Num_open_doors++;
+		}
+		else
+		{
+			d->time = WallAnims[w->clip_num].play_time - d->time;
+
+			if (d->time < 0)
+				d->time = 0;
+		}
 	
 	}
 	else {											//create new door
@@ -1219,7 +1214,7 @@ void do_cloaking_wall_frame(int cloaking_wall_num)
 			wback->state = WALL_DOOR_CLOSED;		//why closed? why not?
 		}
 
-		for (i=cloaking_wall_num;i<Num_cloaking_walls;i++)
+		for (i=cloaking_wall_num;i<Num_cloaking_walls-1;i++)
 			CloakingWalls[i] = CloakingWalls[i+1];
 		Num_cloaking_walls--;
 
@@ -1293,7 +1288,7 @@ void do_decloaking_wall_frame(int cloaking_wall_num)
 				Segments[wback->segnum].sides[wback->sidenum].uvls[i].l = d->back_ls[i];
 		}
 
-		for (i=cloaking_wall_num;i<Num_cloaking_walls;i++)
+		for (i=cloaking_wall_num;i<Num_cloaking_walls-1;i++)
 			CloakingWalls[i] = CloakingWalls[i+1];
 		Num_cloaking_walls--;
 
@@ -1302,7 +1297,9 @@ void do_decloaking_wall_frame(int cloaking_wall_num)
 		fix light_scale;
 		int i;
 
-		wfront->type = wback->type = WALL_CLOSED;
+		wfront->type = WALL_CLOSED;
+		if (wback)
+			wback->type = WALL_CLOSED;
 
 		light_scale = fixdiv(d->time-CLOAKING_WALL_TIME/2,CLOAKING_WALL_TIME/2);
 
@@ -1325,6 +1322,23 @@ void do_decloaking_wall_frame(int cloaking_wall_num)
 	if ( Newdemo_state == ND_STATE_RECORDING && (wfront->cloak_value != old_cloak || d->time == FrameTime) )
 		newdemo_record_cloaking_wall(d->front_wallnum, d->back_wallnum, wfront->type, wfront->state, wfront->cloak_value, Segments[wfront->segnum].sides[wfront->sidenum].uvls[0].l, Segments[wfront->segnum].sides[wfront->sidenum].uvls[1].l, Segments[wfront->segnum].sides[wfront->sidenum].uvls[2].l, Segments[wfront->segnum].sides[wfront->sidenum].uvls[3].l);
 
+}
+
+// Is this wall in one of the lists of doors and walls that are moving?
+int wall_is_moving(int wall_num)
+{
+	int i, p;
+
+	for (i=0;i<Num_open_doors;i++)
+		for (p=0;p<ActiveDoors[i].n_parts;p++)
+			if (ActiveDoors[i].front_wallnum[p]==wall_num || ActiveDoors[i].back_wallnum[p]==wall_num)
+				return 1;
+
+	for (i=0;i<Num_cloaking_walls;i++)
+		if (CloakingWalls[i].front_wallnum==wall_num || CloakingWalls[i].back_wallnum==wall_num)
+			return 1;
+
+	return 0;
 }
 
 void wall_frame_process()
@@ -1378,10 +1392,14 @@ void wall_frame_process()
 			do_cloaking_wall_frame(i);
 		else if (w->state == WALL_DOOR_DECLOAKING)
 			do_decloaking_wall_frame(i);
-#ifdef _DEBUG
-		else
+		else {
+			//same as for the doors: it shouldn't be in the list, so take it out
+			int t;
 			Int3();	//unexpected wall state
-#endif
+			for (t=i;t<Num_cloaking_walls-1;t++)
+				CloakingWalls[t] = CloakingWalls[t+1];
+			Num_cloaking_walls--;
+		}
 	}
 }
 
