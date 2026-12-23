@@ -1013,13 +1013,11 @@ int valid_netgame_status(ubyte *data, int data_len, struct _sockaddr sender_addr
 			}
 		break;
 
-		//case UPID_SYNC:
-		//	if(Network_status == NETSTAT_WAITING) {
-		//		rv = 1;
-		//	} else {
-		//		rv = 0; 
-		//	}
-		//break;		
+		// Not after the join failed or was refused
+		case UPID_SYNC:
+		case UPID_OBJECT_DATA:
+			rv = Network_status != NETSTAT_MENU;
+		break;
 
 		case UPID_ENDLEVEL_H:
 		case UPID_ENDLEVEL_C: 
@@ -2405,6 +2403,14 @@ void net_udp_read_object_packet( ubyte *data )
 		obj_owner = data[loc];                                      loc += 1;
 		remote_objnum = GET_INTEL_INT(data + loc);                  loc += 4;
 
+		// The owner is a player, or -1 for objects that came with the level
+		if (objnum != -2 && (obj_owner < (objnum == -1 ? 0 : -1) || obj_owner >= MAX_PLAYERS))
+		{
+			Network_status = NETSTAT_MENU; // stop us from receiving more before message
+			nm_messagebox(NULL, 1, TXT_OK, TXT_NET_SYNC_FAILED);
+			return;
+		}
+
 		if (objnum == -1) 
 		{
 			// Clear object array
@@ -2429,8 +2435,8 @@ void net_udp_read_object_packet( ubyte *data )
 			if (net_udp_verify_objects(remote_objnum, object_count))
 			{
 				// Failed to sync up 
+				Network_status = NETSTAT_MENU; // stop us from receiving more before message
 				nm_messagebox(NULL, 1, TXT_OK, TXT_NET_SYNC_FAILED);
-				Network_status = NETSTAT_MENU;                          
 				return;
 			}
 		}
@@ -3628,7 +3634,7 @@ void net_udp_read_endlevel_packet( ubyte *data, int data_len, struct _sockaddr s
 	if (multi_i_am_master())
 	{
 		ubyte pnum = data[5];
-		if(pnum < 1 || pnum > MAX_PLAYERS || pnum == multi_who_is_master()) {
+		if(pnum < 1 || pnum >= MAX_PLAYERS || pnum == multi_who_is_master()) {
 			drop_rx_packet(data, "invalid player number"); 
 			return; 
 		}
@@ -5957,6 +5963,9 @@ void net_udp_noloss_got_ack(ubyte *data, int data_len, struct _sockaddr sender_a
 	dest_pnum = data[len];														len++;
 	pkt_num = GET_INTEL_INT(&data[len]);										len += 4;
 
+	if (sender_pnum >= MAX_PLAYERS)
+		return;
+
 	if (Netgame.max_numobservers > 0 && sender_pnum == OBSERVER_PLAYER_ID) {
 		for (i = 0; i < UDP_MDATA_STOR_QUEUE_SIZE; i++)
 		{
@@ -6311,7 +6320,7 @@ void net_udp_process_mdata (ubyte *data, int data_len, struct _sockaddr sender_a
 	int pnum = data[5], dataoffset = (needack?10:6);
 
 	// Check if packet might be bogus
-	if ((pnum < 0) || (data_len > sizeof(UDP_mdata_info)))
+	if ((pnum >= MAX_PLAYERS) || (data_len < dataoffset) || (data_len > sizeof(UDP_mdata_info)))
 		return;
 
 	// Check if it came from valid IP
@@ -6404,7 +6413,7 @@ void net_udp_process_obs_data(ubyte* data, int data_len, struct _sockaddr sender
 	int pnum = data[5], dataoffset = 6;
 
 	// Check if packet might be bogus
-	if ((pnum < 0) || (data_len > sizeof(UDP_mdata_info)))
+	if ((pnum >= MAX_PLAYERS) || (data_len < dataoffset) || (data_len > sizeof(UDP_mdata_info)))
 		return;
 
 	// If we are a non-master player, this is a bad packet
@@ -6750,6 +6759,12 @@ void net_udp_process_pdata ( ubyte *data, int data_len, struct _sockaddr sender_
 	len++;
 	len += 4; // token 
 
+	// That would be bad
+	if(data[len] >= MAX_PLAYERS) {
+		drop_rx_packet(data, "invalid player number");
+		return;
+	}
+
 	if(! Netgame.RetroProtocol ) {
 		if ((Netgame.ShortPackets && data_len != UPID_PDATA_S_SIZE) || (!Netgame.ShortPackets && data_len != UPID_PDATA_Q_SIZE))
 			return;
@@ -6766,12 +6781,6 @@ void net_udp_process_pdata ( ubyte *data, int data_len, struct _sockaddr sender_
 	if(pd.Player_num == Player_num) {
 		drop_rx_packet(data, "attempted remote control");
 		return;
-	}
-
-	// That would be bad
-	if(pd.Player_num < 0 || pd.Player_num >= MAX_PLAYERS) { 
-		drop_rx_packet(data, "invalid player number");
-		return; 
 	}
 
 	// Can't do this check -- proxies
@@ -7068,6 +7077,10 @@ void net_udp_process_p2p_ping(ubyte *data, struct _sockaddr sender_addr, int dat
 	len++; // Skip packet id
 	len += 4; // token
 	int from_player = data[len]; len++; 
+	if (from_player >= MAX_PLAYERS) {
+		drop_rx_packet(data, "invalid player number");
+		return;
+	}
 	fix64 time;
 	memcpy(&time, data + len, 8); len += 8; 
 	int direct_ping = data[len]; len++;
@@ -7099,12 +7112,11 @@ void net_udp_process_p2p_ping(ubyte *data, struct _sockaddr sender_addr, int dat
 	if(direct_ping) {
 		// Don't update master, non-existent player, or me
 		if( (from_player == multi_who_is_master()) || 
-			(from_player > MAX_PLAYERS) || 
 			(from_player == Player_num)) {
 
 			char log_comment[100];
-			snprintf(log_comment, 100, "Cannot update address -- illegal player num %d (==%d, >%d, == %d)", from_player,
-				multi_who_is_master(), MAX_PLAYERS, Player_num); 
+			snprintf(log_comment, 100, "Cannot update address -- illegal player num %d (==%d, == %d)", from_player,
+				multi_who_is_master(), Player_num);
 			net_log_comment(log_comment); 
 		} else {
 			update_address_for_player(from_player, sender_addr);
@@ -7152,6 +7164,10 @@ void net_udp_process_p2p_pong(ubyte *data, struct _sockaddr sender_addr, int dat
 	int len = 1; // Skip pid
 	len += 4; // token 
 	int from_player = data[len]; len++;
+	if (from_player >= MAX_PLAYERS) {
+		drop_rx_packet(data, "invalid player number");
+		return;
+	}
 	fix64 sent_time;
 	memcpy(&sent_time, data + len, 8); len += 8;
 	int direct_pong = data[len]; len++;
@@ -7166,7 +7182,7 @@ void net_udp_process_p2p_pong(ubyte *data, struct _sockaddr sender_addr, int dat
 		Netgame.players[from_player].ping = 9999;
 
 	// Don't update master, non-existent player, or me
-	if(from_player < 1 || from_player > MAX_PLAYERS || from_player == Player_num) {
+	if(from_player < 1 || from_player == Player_num) {
 		return;
 	}
 
@@ -7283,6 +7299,10 @@ void net_udp_process_proxy(ubyte* data, struct _sockaddr sender_addr, int data_l
 
 	int to_player = data[5];
 	//int from_player = data[2];
+	if (to_player >= MAX_PLAYERS) {
+		drop_rx_packet(data, "to invalid player");
+		return;
+	}
 
 	if(to_player == Player_num) {
 		// For me?? :)
@@ -7416,10 +7436,10 @@ void net_udp_process_pong(ubyte *data, int data_len, struct _sockaddr sender_add
 	fix64 client_pong_time = 0;
 	int i = 0;
 	
-	if (memcmp((struct _sockaddr *)&sender_addr, (struct _sockaddr *)&Netgame.players[data[1]].protocol.udp.addr, sizeof(struct _sockaddr)))
+	if (data[1] >= MAX_PLAYERS || data[1] < 1)
 		return;
 
-	if (data[1] >= MAX_PLAYERS || data[1] < 1)
+	if (memcmp((struct _sockaddr *)&sender_addr, (struct _sockaddr *)&Netgame.players[data[1]].protocol.udp.addr, sizeof(struct _sockaddr)))
 		return;
 
 	if (i == MAX_PLAYERS)

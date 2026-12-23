@@ -694,6 +694,9 @@ int objnum_remote_to_local(int remote_objnum, int owner)
 
 	int result;
 
+	if ((remote_objnum < 0) || (remote_objnum >= MAX_OBJECTS))
+		return(-1);
+
 	if ((owner >= N_players) || (owner < -1)) {
 		Int3(); // Illegal!
 		return(remote_objnum);
@@ -701,9 +704,6 @@ int objnum_remote_to_local(int remote_objnum, int owner)
 
 	if (owner == -1)
 		return(remote_objnum);
-
-	if ((remote_objnum < 0) || (remote_objnum >= MAX_OBJECTS))
-		return(-1);
 
 	result = remote_to_local[owner][remote_objnum];
 
@@ -752,12 +752,17 @@ map_objnum_local_to_remote(int local_objnum, int remote_objnum, int owner)
 {
 	// Add a mapping from a network remote object number to a local one
 
-	Assert(local_objnum > -1);
-	Assert(remote_objnum > -1);
-	Assert(owner > -1);
 	Assert(owner != Player_num);
-	Assert(local_objnum < MAX_OBJECTS);
-	Assert(remote_objnum < MAX_OBJECTS);
+
+	// These can be wrong if they come from another player
+	if ((remote_objnum < 0) || (remote_objnum >= MAX_OBJECTS) || (owner < 0) || (owner >= MAX_PLAYERS))
+		return;
+
+	if ((local_objnum < 0) || (local_objnum >= MAX_OBJECTS))
+	{
+		remote_to_local[owner][remote_objnum] = -1; // There was no room for the object
+		return;
+	}
 
 	object_owner[local_objnum] = owner;
 
@@ -2174,9 +2179,6 @@ void multi_do_message(const ubyte *cbuf)
 	char text[MAX_MESSAGE_LEN+3];
 	const char *buf = text;
 
-	if (cbuf[1] >= MAX_PLAYERS)
-		return;
-
 	memcpy(text, cbuf, 2);
 	multi_copy_text(text+2, cbuf+2, MAX_MESSAGE_LEN);
 
@@ -2492,7 +2494,7 @@ void multi_do_controlcen_destroy(const ubyte *buf)
 
 	if (Control_center_destroyed != 1)
 	{
-		if ((who < N_players) && (who != Player_num)) {
+		if ((who >= 0) && (who < N_players) && (who != Player_num)) {
 			HUD_init_message(HM_MULTI, "%s %s", Players[who].callsign, TXT_HAS_DEST_CONTROL);
 		}
 		else if (who == Player_num)
@@ -5239,6 +5241,51 @@ void multi_do_gmode_update(const ubyte *buf)
 	}
 }
 
+// Check the player numbers in a message from another player. They're used as an index.
+static int multi_check_players(const ubyte *buf)
+{
+	switch (buf[0])
+	{
+		case MULTI_POSITION:
+		case MULTI_REAPPEAR:
+		case MULTI_FIRE:
+		case MULTI_KILL:
+		case MULTI_KILL_CLIENT:
+		case MULTI_PLAYER_DROP:
+		case MULTI_PLAYER_EXPLODE:
+		case MULTI_MESSAGE:
+		case MULTI_QUIT:
+		case MULTI_ENDLEVEL_START:
+		case MULTI_CLOAK:
+		case MULTI_DECLOAK:
+		case MULTI_INVULN:
+		case MULTI_CREATE_EXPLOSION:
+		case MULTI_CREATE_POWERUP:
+		case MULTI_PLAY_SOUND:
+		case MULTI_SCORE:
+		case MULTI_TRIGGER:
+		case MULTI_ROBOT_CLAIM:
+		case MULTI_ROBOT_POSITION:
+		case MULTI_ROBOT_RELEASE:
+		case MULTI_CREATE_ROBOT:
+		case MULTI_BOSS_ACTIONS:
+		case MULTI_CREATE_ROBOT_POWERUPS:
+		case MULTI_DO_BOUNTY:
+		case MULTI_TYPING_STATE:
+		case MULTI_REPAIR:
+		case MULTI_SHIP_STATUS:
+			return buf[1] < MAX_PLAYERS;
+		case MULTI_DAMAGE:
+			return buf[1] < MAX_PLAYERS && (buf[10] != OBJ_PLAYER || buf[11] < MAX_PLAYERS);
+		case MULTI_KILL_HOST:
+			return buf[1] < MAX_PLAYERS && buf[6] < MAX_PLAYERS;
+		case MULTI_GMODE_UPDATE:
+			return buf[2] < MAX_PLAYERS;
+	}
+
+	return 1;
+}
+
 void
 multi_process_data(const ubyte *buf, int len)
 {
@@ -5253,6 +5300,12 @@ multi_process_data(const ubyte *buf, int len)
 	if (type >= sizeof(message_length) / sizeof(message_length[0]))
 	{
 		Int3();
+		return;
+	}
+
+	if (!multi_check_players(buf))
+	{
+		con_printf(CON_DEBUG, "multi_process_data: Invalid player number in message type %d!\n", type);
 		return;
 	}
 

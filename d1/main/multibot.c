@@ -1050,6 +1050,9 @@ void multi_do_respawn_robot(const ubyte *buf) {
 	short robjnum = GET_INTEL_SHORT(buf + loc);    loc += 2; 
 	behavior      = buf[loc];                      loc += 1; 
 
+	if (rplr >= MAX_PLAYERS)
+		return;
+
 	short objnum = respawn_robot(id, segnum, pos, orient, size, behavior); 
 
 	map_objnum_local_to_remote(objnum, robjnum, rplr); 
