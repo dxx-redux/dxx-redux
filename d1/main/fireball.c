@@ -1363,7 +1363,8 @@ void do_exploding_wall_frame()
 				wall_set_tmap_num(seg,sidenum,csegp,cside,a,n-1);
 
 				Walls[seg->sides[sidenum].wall_num].flags |= WALL_BLASTED;
-				Walls[csegp->sides[cside].wall_num].flags |= WALL_BLASTED;
+				if (csegp->sides[cside].wall_num > -1)
+					Walls[csegp->sides[cside].wall_num].flags |= WALL_BLASTED;
 
 			}
 

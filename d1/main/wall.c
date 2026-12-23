@@ -412,10 +412,8 @@ void wall_open_door(segment *seg, int side)
 	{
 		cwall_num = csegp->sides[Connectside].wall_num;
 		if (cwall_num > -1)
-		{
 			Walls[cwall_num].state = WALL_DOOR_OPENING;
-			d->back_wallnum[0] = cwall_num;
-		}
+		d->back_wallnum[0] = cwall_num;
 		d->front_wallnum[0] = seg->sides[side].wall_num;
 	}
 	else
@@ -477,7 +475,7 @@ void wall_close_door(int door_num)
 
 	for (p=0;p<d->n_parts;p++) {
 		wall *w;
-		int Connectside, side;
+		int Connectside, side, cwall_num;
 		segment *csegp, *seg;
 	
 		w = &Walls[d->front_wallnum[p]];
@@ -490,9 +488,11 @@ void wall_close_door(int door_num)
 		csegp = &Segments[seg->children[side]];
 		Connectside = find_connect_side(seg, csegp);
 		Assert(Connectside != -1);
+		cwall_num = csegp->sides[Connectside].wall_num;
 	
 		Walls[seg->sides[side].wall_num].state = WALL_DOOR_CLOSED;
-		Walls[csegp->sides[Connectside].wall_num].state = WALL_DOOR_CLOSED;
+		if (cwall_num > -1)
+			Walls[cwall_num].state = WALL_DOOR_CLOSED;
 	
 		wall_set_tmap_num(seg,side,csegp,Connectside,w->clip_num,0);
 
@@ -522,7 +522,7 @@ void do_door_open(int door_num)
 
 	for (p=0;p<d->n_parts;p++) {
 		wall *w;
-		int Connectside, side;
+		int Connectside, side, cwall_num;
 		segment *csegp, *seg;
 		fix time_elapsed, time_total, one_frame;
 		int i, n;
@@ -544,6 +544,7 @@ void do_door_open(int door_num)
 		csegp = &Segments[seg->children[side]];
 		Connectside = find_connect_side(seg, csegp);
 		Assert(Connectside != -1);
+		cwall_num = csegp->sides[Connectside].wall_num;
 
 		d->time += FrameTime;
 	
@@ -560,7 +561,8 @@ void do_door_open(int door_num)
 	
 		if (i> n/2) {
 			Walls[seg->sides[side].wall_num].flags |= WALL_DOOR_OPENED;
-			Walls[csegp->sides[Connectside].wall_num].flags |= WALL_DOOR_OPENED;
+			if (cwall_num > -1)
+				Walls[cwall_num].flags |= WALL_DOOR_OPENED;
 		}
 	
 		if (i >= n-1) {
@@ -575,7 +577,8 @@ void do_door_open(int door_num)
 			else {
 
 				Walls[seg->sides[side].wall_num].state = WALL_DOOR_WAITING;
-				Walls[csegp->sides[Connectside].wall_num].state = WALL_DOOR_WAITING;
+				if (cwall_num > -1)
+					Walls[cwall_num].state = WALL_DOOR_WAITING;
 
 				ActiveDoors[Num_open_doors].time = 0;	//counts up
 			}
@@ -684,7 +687,7 @@ void do_door_close(int door_num)
 
 	for (p=0;p<d->n_parts;p++) {
 		wall *w;
-		int Connectside, side;
+		int Connectside, side, cwall_num;
 		segment *csegp, *seg;
 		fix time_elapsed, time_total, one_frame;
 		int i, n;
@@ -705,6 +708,7 @@ void do_door_close(int door_num)
 		csegp = &Segments[seg->children[side]];
 		Connectside = find_connect_side(seg, csegp);
 		Assert(Connectside != -1);
+		cwall_num = csegp->sides[Connectside].wall_num;
 	
 
 		if ( Newdemo_state != ND_STATE_PLAYBACK )
@@ -729,7 +733,8 @@ void do_door_close(int door_num)
 	
 		if (i < n/2) {
 			Walls[seg->sides[side].wall_num].flags &= ~WALL_DOOR_OPENED;
-			Walls[csegp->sides[Connectside].wall_num].flags &= ~WALL_DOOR_OPENED;
+			if (cwall_num > -1)
+				Walls[cwall_num].flags &= ~WALL_DOOR_OPENED;
 		}
 	
 		// Animate door.
@@ -737,7 +742,8 @@ void do_door_close(int door_num)
 			wall_set_tmap_num(seg,side,csegp,Connectside,w->clip_num,i);
 
 			Walls[seg->sides[side].wall_num].state = WALL_DOOR_CLOSING;
-			Walls[csegp->sides[Connectside].wall_num].state = WALL_DOOR_CLOSING;
+			if (cwall_num > -1)
+				Walls[cwall_num].state = WALL_DOOR_CLOSING;
 
 			ActiveDoors[Num_open_doors].time = 0;		//counts up
 
@@ -764,7 +770,8 @@ void wall_illusion_off(segment *seg, int side)
 	}
 
 	Walls[seg->sides[side].wall_num].flags |= WALL_ILLUSION_OFF;
-	Walls[csegp->sides[cside].wall_num].flags |= WALL_ILLUSION_OFF;
+	if (csegp->sides[cside].wall_num > -1)
+		Walls[csegp->sides[cside].wall_num].flags |= WALL_ILLUSION_OFF;
 }
 
 //-----------------------------------------------------------------
@@ -784,7 +791,8 @@ void wall_illusion_on(segment *seg, int side)
 	}
 
 	Walls[seg->sides[side].wall_num].flags &= ~WALL_ILLUSION_OFF;
-	Walls[csegp->sides[cside].wall_num].flags &= ~WALL_ILLUSION_OFF;
+	if (csegp->sides[cside].wall_num > -1)
+		Walls[csegp->sides[cside].wall_num].flags &= ~WALL_ILLUSION_OFF;
 }
 
 //	-----------------------------------------------------------------------------
@@ -1021,7 +1029,7 @@ void kill_stuck_objects(int wallnum)
 {
 	int	i;
 
-	if (Num_stuck_objects == 0)
+	if (wallnum < 0 || Num_stuck_objects == 0)
 		return;
 
 	Num_stuck_objects=0;
