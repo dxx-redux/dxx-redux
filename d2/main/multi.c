@@ -647,6 +647,45 @@ void ClipRank (ubyte *rank)
 		*rank = 0;
 }
 
+// The host or a preset file can set these to anything. Keep the ones used as
+// an index or a divisor within their limits.
+void multi_check_netgame (netgame_info *ng)
+{
+	int i;
+
+	for (i = 0; i < MAX_PLAYERS+4; i++)
+	{
+		ClipRank (&ng->players[i].rank);
+		if (ng->players[i].color > 7)
+			ng->players[i].color = i % MAX_PLAYERS;
+		if (ng->players[i].missilecolor > 7)
+			ng->players[i].missilecolor = ng->players[i].color;
+	}
+
+	for (i = 0; i < MAX_PLAYERS; i++)
+		if (ng->locations[i] < 0 || ng->locations[i] >= MAX_PLAYERS)
+			ng->locations[i] = i;
+
+	for (i = 0; i < 2; i++)
+		if (ng->team_color[i] > 8)
+			ng->team_color[i] = 8;	// default color
+
+	if (ng->difficulty >= NDL)
+		ng->difficulty = NDL-1;
+	if (ng->numplayers > MAX_PLAYERS)
+		ng->numplayers = MAX_PLAYERS;
+	if (ng->max_numplayers > MAX_PLAYERS)
+		ng->max_numplayers = MAX_PLAYERS;
+	if (ng->max_numobservers > MAX_OBSERVERS)
+		ng->max_numobservers = MAX_OBSERVERS;
+	if (ng->PacketsPerSec < 1)
+		ng->PacketsPerSec = 20;
+	if (ng->HomingUpdateRate < 1)
+		ng->HomingUpdateRate = 25;
+	if (ng->GaussAmmoStyle > GAUSS_STYLE_STEADY_RESPAWNING)
+		ng->GaussAmmoStyle = GAUSS_STYLE_STEADY_RECHARGING;
+}
+
 //
 //  Functions that replace what used to be macros
 //
@@ -6008,8 +6047,12 @@ void multi_send_ranking ()
 void multi_do_ranking (const ubyte *buf)
 {
 	char rankstr[20];
-	char pnum=buf[1];
-	char rank=buf[2];
+	ubyte pnum=buf[1];
+	ubyte rank=buf[2];
+
+	if (pnum >= MAX_PLAYERS)
+		return;
+	ClipRank (&rank);
 
 	if (Netgame.players[(int)pnum].rank<rank)
 		strcpy (rankstr,"promoted");
@@ -6402,7 +6445,7 @@ void multi_send_obs_update(ubyte event, ubyte event_data) {
 void multi_do_obs_update(const ubyte *buf) {
 	if(multi_i_am_master()) { return; }
 
-	Netgame.numobservers = buf[3];
+	Netgame.numobservers = min(buf[3], MAX_OBSERVERS);
 	if(Netgame.max_numobservers < Netgame.numobservers) {
 		Netgame.max_numobservers = Netgame.numobservers;
 	}
