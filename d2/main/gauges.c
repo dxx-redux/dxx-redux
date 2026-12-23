@@ -2871,7 +2871,7 @@ int observer_draw_player_card(int pnum, int color, int x, int y) {
 	y += sh + 3;
 
 	// Score
-	char score[12];
+	char score[16];
 
 	if ((Game_mode & GM_MULTI_COOP) || (Game_mode & GM_MULTI_ROBOTS)) {
 		int_to_string(Players[pnum].score, score);
@@ -3059,7 +3059,7 @@ int observer_draw_player_card(int pnum, int color, int x, int y) {
 			gr_printf(x + 3, y, "%s", primary);
 
 			// Primary ammo
-			char primary_ammo[7];
+			char primary_ammo[16];
 
 			// List ammo for Vulcan or Gauss
 			if (Players[pnum].primary_weapon == 1 || Players[pnum].primary_weapon == 6) {

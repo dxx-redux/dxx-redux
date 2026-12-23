@@ -1848,7 +1848,8 @@ void maybe_drop_secondary_weapon_egg(object *playerobj, int weapon_index, int co
 			max_count = count; // Drop 5 smarts/megas! 
 		}
 		for (i=0; i<max_count; i++)
-			call_object_create_egg(playerobj, 1, OBJ_POWERUP, powerup_num);
+			if (call_object_create_egg(playerobj, 1, OBJ_POWERUP, powerup_num) == -1)
+				break;	// no room for more
 	}
 }
 
@@ -2095,7 +2096,8 @@ void drop_player_eggs_remote(object *playerobj, ubyte remote)
 		{
 			int boxes = VulcanAmmoBoxesOnBoard[playerobj->id];
 			while (boxes > 0) {
-				call_object_create_egg(playerobj, 1, OBJ_POWERUP, POW_VULCAN_AMMO);
+				if (call_object_create_egg(playerobj, 1, OBJ_POWERUP, POW_VULCAN_AMMO) == -1)
+					break;	// no room for more
 				boxes -= 1;
 			}
 		}

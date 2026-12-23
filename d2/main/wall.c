@@ -391,6 +391,8 @@ void wall_open_door(segment *seg, int side)
 
 		if (i>=Num_open_doors) // likely in demo playback or multiplayer
 		{
+			if (Num_open_doors >= MAX_DOORS - 1)
+				return;
 			d = &ActiveDoors[Num_open_doors];
 			d->time = 0;
 			Num_open_doors++;
@@ -409,6 +411,8 @@ void wall_open_door(segment *seg, int side)
 	}
 	else {											//create new door
 		Assert(w->state == WALL_DOOR_CLOSED);
+		if (Num_open_doors >= MAX_DOORS - 1)
+			return;
 		d = &ActiveDoors[Num_open_doors];
 		d->time = 0;
 		Num_open_doors++;
@@ -778,6 +782,8 @@ void wall_close_door(segment *seg, int side)
 	}
 	else {											//create new door
 		Assert(w->state == WALL_DOOR_OPEN);
+		if (Num_open_doors >= MAX_DOORS - 1)
+			return;
 		d = &ActiveDoors[Num_open_doors];
 		d->time = 0;
 		Num_open_doors++;
