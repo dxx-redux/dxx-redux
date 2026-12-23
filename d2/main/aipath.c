@@ -267,6 +267,8 @@ if (vm_vec_mag_quick(&e) < F1_0/2)
 //	like to say that it ensures that the object can move between the points, but that would require knowing what
 //	the object is (which isn't passed, right?) and making fvi calls (slow, right?).  So, consider it the more_or_less_safe_flag.
 //	If end_seg == -2, then end seg will never be found and this routine will drop out due to depth (probably called by create_n_segment_path).
+//	psegs must be Point_segs_free_ptr.  If there is no room for the path, all paths are dropped, and this one is
+//	written at the new Point_segs_free_ptr.
 int create_path_points(object *objp, int start_seg, int end_seg, point_seg *psegs, short *num_points, int max_depth, int random_flag, int safety_flag, int avoid_seg)
 {
 	int		cur_seg;
@@ -280,6 +282,7 @@ int create_path_points(object *objp, int start_seg, int end_seg, point_seg *pseg
 	sbyte   random_xlate[MAX_SIDES_PER_SEGMENT];
 	point_seg	*original_psegs = psegs;
 	int		l_num_points;
+	int		points_needed;
 
 #if PATH_VALIDATION
 	validate_all_paths();
@@ -403,6 +406,22 @@ cpp_done1: ;
 	else
 		qtail = -1;
 
+	//	Make sure the whole path fits in Point_segs before writing any of it.
+	//	The path is start_seg and depth[qtail] more segments.  insert_center_points can add a point between each two.
+	points_needed = (qtail >= 0) ? depth[qtail] + 1 : 1;
+	if (safety_flag)
+		points_needed = points_needed*2 - 1;
+	if (psegs - Point_segs + points_needed > MAX_POINT_SEGS) {
+		//	Ouch!  Drop all paths to make room for this one, unless it can never fit.
+		if (points_needed <= MAX_POINT_SEGS)
+			ai_reset_all_paths();
+		psegs = original_psegs = Point_segs_free_ptr;
+		if (psegs - Point_segs + points_needed > MAX_POINT_SEGS) {
+			*num_points = 0;
+			return -1;
+		}
+	}
+
 	#ifdef EDITOR
 	// -- N_selected_segs = 0;
 	#endif
@@ -451,17 +470,8 @@ cpp_done1: ;
 	//	Now, if safety_flag set, then insert the point at the center of the side connecting two segments
 	//	between the two points.  This is messy because we must insert into the list.  The simplest (and not too slow)
 	//	way to do this is to start at the end of the list and go backwards.
-	if (safety_flag) {
-		if (psegs - Point_segs + l_num_points + 2 > MAX_POINT_SEGS) {
-			//	Ouch!  Cannot insert center points in path.  So return unsafe path.
-			ai_reset_all_paths();
-			*num_points = l_num_points;
-			return -1;
-		} else {
-			// int	old_num_points = l_num_points;
-			insert_center_points(original_psegs, &l_num_points);
-		}
-	}
+	if (safety_flag)
+		insert_center_points(original_psegs, &l_num_points);
 
 #if PATH_VALIDATION
 	validate_path(3, original_psegs, l_num_points);
@@ -1373,7 +1383,6 @@ int	Test_size = 1000;
 
 void test_create_path_many(void)
 {
-	point_seg	point_segs[200];
 	short			num_points;
 
 	int			i;
@@ -1381,17 +1390,16 @@ void test_create_path_many(void)
 	for (i=0; i<Test_size; i++) {
 		Cursegp = &Segments[(d_rand() * (Highest_segment_index + 1)) / D_RAND_MAX];
 		Markedsegp = &Segments[(d_rand() * (Highest_segment_index + 1)) / D_RAND_MAX];
-		create_path_points(&Objects[0], Cursegp-Segments, Markedsegp-Segments, point_segs, &num_points, -1, 0, 0, -1);
+		create_path_points(&Objects[0], Cursegp-Segments, Markedsegp-Segments, Point_segs_free_ptr, &num_points, -1, 0, 0, -1);
 	}
 
 }
 
 void test_create_path(void)
 {
-	point_seg	point_segs[200];
 	short			num_points;
 
-	create_path_points(&Objects[0], Cursegp-Segments, Markedsegp-Segments, point_segs, &num_points, -1, 0, 0, -1);
+	create_path_points(&Objects[0], Cursegp-Segments, Markedsegp-Segments, Point_segs_free_ptr, &num_points, -1, 0, 0, -1);
 
 }
 
