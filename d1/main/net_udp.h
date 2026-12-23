@@ -144,6 +144,9 @@ typedef struct UDP_mdata_info
 	ubyte				mbuf[UPID_MDATA_BUF_SIZE];
 } __pack__ UDP_mdata_info;
 
+// Most message data a packet can hold. Its header is the type, token, player and packet number, and a packet bigger than UDP_mdata_info is dropped.
+#define UPID_MDATA_MAX_DATA		((int)sizeof(UDP_mdata_info) - (1 + 4 + 1 + 4))
+
 // structure to store MDATA to maybe resend
 typedef struct UDP_mdata_store
 {

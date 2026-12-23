@@ -5648,7 +5648,7 @@ void net_udp_send_data(const ubyte * ptr, int len, int priority )
 	if (Endlevel_sequence)
 		return;
 
-	if ((UDP_MData.mbuf_size+len) > UPID_MDATA_BUF_SIZE )
+	if ((UDP_MData.mbuf_size+len) > UPID_MDATA_MAX_DATA )
 	{
 		check = ptr[0];
 		net_udp_send_mdata(0, timer_query());
@@ -5658,7 +5658,7 @@ void net_udp_send_data(const ubyte * ptr, int len, int priority )
 		(void)check;
 	}
 
-	Assert(UDP_MData.mbuf_size+len <= UPID_MDATA_BUF_SIZE);
+	Assert(UDP_MData.mbuf_size+len <= UPID_MDATA_MAX_DATA);
 
 	memcpy( &UDP_MData.mbuf[UDP_MData.mbuf_size], ptr, len );
 	UDP_MData.mbuf_size += len;
