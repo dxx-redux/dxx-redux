@@ -202,7 +202,7 @@ void apply_force_damage(object *obj,fix force,object *other_obj)
 			{
 				con_printf(CON_NORMAL, "You took %.1f damage from colliding with a ship, shields now %.1f\n", f2fl(damage), f2fl(Players[Player_num].shields - damage));
 
-				multi_send_damage(damage, Players[Player_num].shields, OBJ_PLAYER, other_obj->id, DAMAGE_COLLISION, NULL);
+				multi_send_damage(damage, Players[Player_num].shields, other_obj->type == OBJ_PLAYER ? OBJ_PLAYER : OBJ_ROBOT, other_obj->type == OBJ_PLAYER ? other_obj->id : 0, DAMAGE_COLLISION, NULL);
 			}
 			#endif
 

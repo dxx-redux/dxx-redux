@@ -4767,8 +4767,15 @@ void multi_do_damage( const ubyte *buf )
 			Players[buf[1]].shields_time_hours = Players[Player_num].hours_total;
 		}
 
+		// Older versions send the type of a robot that a ship ran into as the number of a player
+		ubyte killer_type = buf[10], killer_id = buf[11];
+		if (killer_type == OBJ_PLAYER && killer_id >= MAX_PLAYERS) {
+			killer_type = OBJ_ROBOT;
+			killer_id = 0;
+		}
+
 		if (shields_delta != 0) {
-			add_observatory_damage_stat(buf[1], shields_delta, new_shields, old_shields, buf[10], buf[11], buf[12], buf[13]);
+			add_observatory_damage_stat(buf[1], shields_delta, new_shields, old_shields, killer_type, killer_id, buf[12], buf[13]);
 		}
 	}
 }
@@ -5307,10 +5314,9 @@ static int multi_check_players(const ubyte *buf)
 		case MULTI_DO_BOUNTY:
 		case MULTI_TYPING_STATE:
 		case MULTI_REPAIR:
+		case MULTI_DAMAGE:
 		case MULTI_SHIP_STATUS:
 			return buf[1] < MAX_PLAYERS;
-		case MULTI_DAMAGE:
-			return buf[1] < MAX_PLAYERS && (buf[10] != OBJ_PLAYER || buf[11] < MAX_PLAYERS);
 		case MULTI_KILL_HOST:
 			return buf[1] < MAX_PLAYERS && buf[6] < MAX_PLAYERS;
 		case MULTI_GMODE_UPDATE:
