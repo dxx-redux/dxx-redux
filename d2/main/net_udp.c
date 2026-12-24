@@ -2576,6 +2576,28 @@ char * net_udp_get_player_name( int objnum )
 	return Players[Objects[objnum].id].callsign;
 }
 
+// Fills a slot in the lobby with the name, rank and colors of a player
+static void net_udp_set_player(int i, UDP_sequence_packet *p)
+{
+	ClipRank (&p->player.rank);
+	memcpy( Netgame.players[i].callsign, p->player.callsign, CALLSIGN_LEN+1 );
+	Netgame.players[i].rank=p->player.rank;
+	player_tokens[i] = p->token;
+
+	if(Netgame.AllowPreferredColors) {
+		Netgame.players[i].color = p->player.color;
+		if(Netgame.players[i].color > 7) { Netgame.players[i].color = i; }
+
+		Netgame.players[i].missilecolor = p->player.missilecolor;
+		if(Netgame.players[i].missilecolor > 7) { Netgame.players[i].missilecolor = Netgame.players[i].color; }
+
+		resolve_color_conflicts(i);
+	} else {
+		Netgame.players[i].color = i;
+		Netgame.players[i].missilecolor = i;
+	}
+}
+
 void net_udp_add_player(UDP_sequence_packet *p)
 {
 	int i;
@@ -2609,6 +2631,13 @@ void net_udp_add_player(UDP_sequence_packet *p)
 					Netgame.players[i].missilecolor = i; 
 				}
 			}
+
+			if (d_stricmp( Netgame.players[i].callsign, p->player.callsign ))
+			{
+				// They're back with another pilot, and we didn't hear that they left
+				net_udp_set_player(i, p);
+				net_udp_send_netgame_update();
+			}
 			return;		// already got them
 		}
 	}
@@ -2618,28 +2647,13 @@ void net_udp_add_player(UDP_sequence_packet *p)
 		return;		// too many of em
 	}
 
-	ClipRank (&p->player.rank);
-	memcpy( Netgame.players[N_players].callsign, p->player.callsign, CALLSIGN_LEN+1 );
-	if(Netgame.AllowPreferredColors) {
-		Netgame.players[N_players].color = p->player.color;
-		if(Netgame.players[N_players].color > 7) { Netgame.players[N_players].color = N_players; }
-
-		Netgame.players[N_players].missilecolor = p->player.missilecolor;
-		if(Netgame.players[N_players].missilecolor > 7) { Netgame.players[N_players].missilecolor = Netgame.players[N_players].color; }
-
-		resolve_color_conflicts(N_players);
-	} else {
-		Netgame.players[N_players].color = N_players;
-		Netgame.players[N_players].missilecolor = N_players;
-	}
+	net_udp_set_player(N_players, p);
 	//memcpy( (struct _sockaddr *)&Netgame.players[N_players].protocol.udp.addr, (struct _sockaddr *)&p->player.protocol.udp.addr, sizeof(struct _sockaddr) );
 	update_address_for_player(N_players, p->player.protocol.udp.addr);
-	Netgame.players[N_players].rank=p->player.rank;
 	Netgame.players[N_players].connected = CONNECT_PLAYING;
 	Players[N_players].KillGoalCount=0;
 	Players[N_players].connected = CONNECT_PLAYING;
 	Netgame.players[N_players].LastPacketTime = timer_query();
-	player_tokens[N_players] = p->token;
 
 	N_players++;
 	Netgame.numplayers = N_players;
@@ -3802,14 +3816,18 @@ int net_udp_start_poll( newmenu *menu, d_event *event, void *userdata )
 	n = Netgame.numplayers;
 	net_udp_listen();
 
+	// Always show the current names, someone may be back with another pilot
+	for (i=0; i<N_players; i++ )
+	{
+		if (PlayerCfg.NoRankings)
+			sprintf( menus[i].text, "%d. %-20s", i+1, Netgame.players[i].callsign );
+		else
+			sprintf( menus[i].text, "%d. %s%-20s", i+1, RankStrings[Netgame.players[i].rank],Netgame.players[i].callsign );
+	}
+
 	if (n < Netgame.numplayers )
 	{
 		digi_play_sample (SOUND_HUD_MESSAGE,F1_0);
-
-		if (PlayerCfg.NoRankings)
-	      sprintf( menus[N_players-1].text, "%d. %-20s", N_players,Netgame.players[N_players-1].callsign );
-		else
-	      sprintf( menus[N_players-1].text, "%d. %s%-20s", N_players, RankStrings[Netgame.players[N_players-1].rank],Netgame.players[N_players-1].callsign );
 
 		if (N_players <= Netgame.max_numplayers)
 		{
@@ -3824,11 +3842,6 @@ int net_udp_start_poll( newmenu *menu, d_event *event, void *userdata )
   
 		for (i=0; i<N_players; i++ )
 		{
-	 
-	 if (PlayerCfg.NoRankings)	
-		 sprintf( menus[i].text, "%d. %-20s", i+1, Netgame.players[i].callsign );
-	 else
-		 sprintf( menus[i].text, "%d. %s%-20s", i+1, RankStrings[Netgame.players[i].rank],Netgame.players[i].callsign );
 			if (i < Netgame.max_numplayers)
 				menus[i].value = 1;
 			else
