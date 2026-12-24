@@ -3717,11 +3717,43 @@ int net_udp_sync_poll( newmenu *menu, d_event *event, void *userdata )
 	return rval;
 }
 
+// Updates who's ticked in the lobby. Everyone keeps their own tick if the players move up after someone left.
+// ticked and addr are how it was before that, for num players.
+static void net_udp_update_ticks(newmenu_item *menus, int num, const int *ticked, const struct _sockaddr *addr)
+{
+	int i, j, count = 0;
+	ubyte no_place[MAX_PLAYERS];
+
+	for (i=0; i<N_players; i++ )
+	{
+		for (j=0; j<num; j++ )
+			if (!memcmp(&Netgame.players[i].protocol.udp.addr, &addr[j], sizeof(struct _sockaddr)))
+				break;
+
+		menus[i].value = (j < num) ? ticked[j] : 0;
+		no_place[i] = (j == num || j >= Netgame.max_numplayers);
+		if (menus[i].value)
+			count++;
+	}
+
+	// Tick new players, and those who had no place in the game until now
+	for (i=0; i<N_players && i<Netgame.max_numplayers; i++ )
+	{
+		if (no_place[i] && !menus[i].value && count < Netgame.max_numplayers)
+		{
+			menus[i].value = 1;
+			count++;
+		}
+	}
+}
+
 int net_udp_start_poll( newmenu *menu, d_event *event, void *userdata )
 {
 	newmenu_item *menus = newmenu_get_items(menu);
 	int nitems = newmenu_get_nitems(menu);
 	int i,n,nm;
+	int ticked[MAX_PLAYERS];
+	struct _sockaddr addr[MAX_PLAYERS];
 
 	if (event->type != EVENT_WINDOW_DRAW)
 		return 0;
@@ -3763,7 +3795,14 @@ int net_udp_start_poll( newmenu *menu, d_event *event, void *userdata )
    //end this section kill - VR
 	
 	n = Netgame.numplayers;
+	for (i=0; i<n; i++ )
+	{
+		ticked[i] = menus[i].value;
+		addr[i] = Netgame.players[i].protocol.udp.addr;
+	}
+
 	net_udp_listen();
+	net_udp_update_ticks(menus, n, ticked, addr);
 
 	// Always show the current names, someone may be back with another pilot
 	for (i=0; i<N_players; i++ )
@@ -3779,11 +3818,6 @@ int net_udp_start_poll( newmenu *menu, d_event *event, void *userdata )
 		//Begin addition by GF
 		digi_play_sample(SOUND_HUD_MESSAGE, F1_0);  //A noise to alert you when someone joins a starting game...
 		//End addition by GF
-
-		if (N_players <= Netgame.max_numplayers)
-		{
-			menus[N_players-1].value = 1;
-		}
 	} 
 	else if ( n > Netgame.numplayers )
 	{
@@ -3793,13 +3827,6 @@ int net_udp_start_poll( newmenu *menu, d_event *event, void *userdata )
 		// <Taken out for now due to lack of testing> digi_play_sample(SOUND_HUD_KILL, F1_0);  //A noise to alert you when someone leaves a starting game...
 		//End addition by GF
 
-		for (i=0; i<N_players; i++ )
-		{
-			if (i < Netgame.max_numplayers)
-				menus[i].value = 1;
-			else
-				menus[i].value = 0;
-		}
 		for (i=N_players; i<n; i++ )
 		{
 			sprintf( menus[i].text, "%d. ", i+1 );          // Clear out the deleted entries...
