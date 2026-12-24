@@ -3536,6 +3536,10 @@ void net_udp_process_packet(ubyte *data, struct _sockaddr sender_addr, int lengt
 			break;
 
 		case UPID_ADDPLAYER:
+			// Until we're in the game, our own name may be in the slot of the new player.
+			// We don't need this packet then, the sync packet has all players.
+			if (Network_status != NETSTAT_PLAYING && Network_status != NETSTAT_ENDLEVEL)
+				break;
 			net_udp_receive_sequence_packet(data, &their, sender_addr);
 			net_udp_new_player(&their);
 			break;
