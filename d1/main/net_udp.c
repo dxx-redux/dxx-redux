@@ -5254,6 +5254,7 @@ net_udp_wait_for_sync(void)
 	int i, choice=0;
 	
 	Network_status = NETSTAT_WAITING;
+	Network_rejoined = 0; // May still be set if we gave up before
 	m[0].type=NM_TYPE_TEXT; m[0].text = text;
 	m[1].type=NM_TYPE_TEXT; m[1].text = TXT_NET_LEAVE;
 	
@@ -5364,6 +5365,7 @@ net_udp_level_sync(void)
  	// Do required syncing between (before) levels
 
 	int result = 0;
+	int have_number = 1;
 
 	memset(&UDP_MData, 0, sizeof(UDP_mdata_info));
 	net_udp_noloss_init_mdata_queue();
@@ -5373,7 +5375,14 @@ net_udp_level_sync(void)
 	net_udp_flush(); // Flush any old packets
 
 	if (N_players == 0)
+	{
+		int observer = is_observer();
+
 		result = net_udp_wait_for_sync();
+
+		// While we wait, we have the number of another player, until the objects of a running game bring ours
+		have_number = (Network_rejoined && !observer);
+	}
 	else if (multi_i_am_master())
 	{
 		result = net_udp_wait_for_requests();
@@ -5393,7 +5402,8 @@ net_udp_level_sync(void)
 			reset_obs();
 		}
 
-		net_udp_send_endlevel_packet();
+		if (have_number) // Or the host thinks that the other player left
+			net_udp_send_endlevel_packet();
 		if (Game_wind)
 			window_close(Game_wind);
 		show_menus();
