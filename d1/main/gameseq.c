@@ -1163,6 +1163,8 @@ void StartNewLevelSub(int level_num, int page_in_textures, int secret_flag)
 #ifdef NETWORK
 	if (Game_mode & GM_NETWORK)
 	{
+		init_all_boss_segments(); // Before the sync, which moves the boss if we join late
+
 		if(multi_level_sync()) // After calling this, Player_num is set
 		{
 			songs_play_song( SONG_TITLE, 1 ); // level song already plays but we fail to start level...
