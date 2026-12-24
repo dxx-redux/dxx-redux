@@ -4796,7 +4796,8 @@ net_udp_set_game_mode(int gamemode, ubyte join_as_obs)
 void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr sender_addr )
 {
 	int i, j;
-	char temp_callsign[CALLSIGN_LEN+1];
+	int my_slot = -1;
+	int prev_status = Network_status;
 
 	if (data)
 	{
@@ -4806,7 +4807,6 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 		}
 	}
 
-	N_players = Netgame.numplayers;
 	Difficulty_level = Netgame.difficulty;
 	Network_status = Netgame.game_status;
 
@@ -4820,9 +4820,31 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 #endif
 	}
 
-	// Discover my player number
+	// Find ourselves in the list of players, before the names in it replace ours
 
-	memcpy(temp_callsign, Players[Player_num].callsign, CALLSIGN_LEN+1);
+	if (!is_observer())
+	{
+		for (i=0; i<Netgame.numplayers; i++ )
+		{
+			if ( Netgame.players[i].protocol.udp.isyou == 1 && (!d_stricmp( Netgame.players[i].callsign, Players[Player_num].callsign)) )
+			{
+				my_slot = i;
+				break;
+			}
+		}
+
+		if (my_slot == -1)
+		{
+			Network_status = NETSTAT_MENU;
+			if (prev_status != NETSTAT_MENU) // Otherwise we already got a message
+				nm_messagebox(NULL, 1, TXT_OK, TXT_NET_GAME_NSELECT);
+			return;
+		}
+	}
+
+	N_players = Netgame.numplayers;
+
+	// Discover my player number
 	
 	Player_num = -1;
 
@@ -4833,7 +4855,7 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 	}
 
 	for (i=0; i<N_players; i++ ) {
-		if ( Netgame.players[i].protocol.udp.isyou == 1 && (!d_stricmp( Netgame.players[i].callsign, temp_callsign)) )
+		if (i == my_slot)
 		{
 			if (Player_num!=-1) {
 				Int3(); // Hey, we've found ourselves twice
@@ -4873,11 +4895,6 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 				connection_statuses[i].last_direct_pong = 0;
 			}
 		}
-	}
-
-	if ( Player_num < 0 && !is_observer()) {
-		Network_status = NETSTAT_MENU;
-		return;
 	}
 
 	if (Network_rejoined)
