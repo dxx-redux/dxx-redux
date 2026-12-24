@@ -2652,6 +2652,32 @@ void net_udp_add_player(UDP_sequence_packet *p)
 	net_udp_send_netgame_update();
 }
 
+// Moves a player in the lobby to another slot, with everything we need to reach them
+static void net_udp_move_player(int from, int to)
+{
+	Netgame.players[to] = Netgame.players[from];
+	player_tokens[to] = player_tokens[from];
+
+	if (!Netgame.AllowPreferredColors)
+	{
+		Netgame.players[to].color = to;
+		Netgame.players[to].missilecolor = to;
+	}
+}
+
+// Empties the slots after the last player, so nobody is found in two of them or counts as connected there
+static void net_udp_clear_unused_players(void)
+{
+	int i;
+
+	for (i = N_players; i < MAX_PLAYERS; i++)
+	{
+		memset(&Netgame.players[i], 0, sizeof(Netgame.players[i]));
+		player_tokens[i] = 0;
+		Players[i].connected = CONNECT_DISCONNECTED;
+	}
+}
+
 // One of the players decided not to join the game
 
 void net_udp_remove_player(UDP_sequence_packet *p)
@@ -2672,18 +2698,11 @@ void net_udp_remove_player(UDP_sequence_packet *p)
 		return;
 
 	for (i=pn; i<N_players-1; i++ )
-	{
-		memcpy( Netgame.players[i].callsign, Netgame.players[i+1].callsign, CALLSIGN_LEN+1 );
-		//memcpy( (struct _sockaddr *)&Netgame.players[i].protocol.udp.addr, (struct _sockaddr *)&Netgame.players[i+1].protocol.udp.addr, sizeof(struct _sockaddr) );
-		update_address_for_player(i, Netgame.players[i+1].protocol.udp.addr);
-		Netgame.players[i].rank=Netgame.players[i+1].rank;
-		Netgame.players[i].color=Netgame.players[i+1].color;
-		Netgame.players[i].missilecolor=Netgame.players[i+1].missilecolor;
-		ClipRank (&Netgame.players[i].rank);
-	}
+		net_udp_move_player(i+1, i);
 		
 	N_players--;
 	Netgame.numplayers = N_players;
+	net_udp_clear_unused_players();
 
 	net_udp_send_netgame_update();
 }
@@ -5105,12 +5124,7 @@ abort:
 		if (m[i].value)
 		{
 			if (i > N_players)
-			{
-				memcpy(Netgame.players[N_players].callsign, Netgame.players[i].callsign, CALLSIGN_LEN+1);
-				Netgame.players[N_players].rank=Netgame.players[i].rank;
-				ClipRank (&Netgame.players[N_players].rank);
-				player_tokens[N_players] = player_tokens[i];
-			}
+				net_udp_move_player(i, N_players);
 			Players[N_players].connected = CONNECT_PLAYING;
 			N_players++;
 		}
@@ -5128,10 +5142,7 @@ abort:
 		}
 	}
 
-	for (i = N_players; i < MAX_PLAYERS; i++) {
-		memset(Netgame.players[i].callsign, 0, CALLSIGN_LEN+1);
-		Netgame.players[i].rank=0;
-	}
+	net_udp_clear_unused_players();
 
 	if (Netgame.gamemode == NETGAME_TEAM_ANARCHY)
 		if (!net_udp_select_teams())
