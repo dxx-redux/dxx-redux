@@ -6458,8 +6458,10 @@ void add_message_to_obs_buffer(ubyte *data, int data_len, int needack) {
 		return;
 	}
 
-	// Find a spot for the message.  Go back to the start of the buffer at the end of it, but only
-	// once: after that, the start still holds unsent messages.
+	// Find a spot for the message.  If it would run past the end of the buffer, go back to the start.
+	// Don't do that if the next message to send is still ahead of us near the end: a large message can
+	// run past both it and the end of the buffer.  With bufslot back at 0, the check below would miss
+	// that, and we'd overwrite the unsent messages at the start.
 	int bufslot = observer_message_offsets[cur_obs_msg] + observer_message_lengths[cur_obs_msg];
 	if(bufslot + data_len >= MAX_OBS_MESSAGES * MAX_MESSAGE_SIZE &&
 		observer_message_offsets[cur_obs_msg] >= observer_message_offsets[next_obs_msg_to_send]) {
