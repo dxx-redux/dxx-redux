@@ -3418,6 +3418,23 @@ void net_udp_process_packet(ubyte *data, struct _sockaddr sender_addr, int lengt
         }
     }
 
+	// While we wait to get into the game, we have the number of another player. Ignore the packets of the
+	// running game until we have our own, or the host would take our answers for those of that player.
+	if (!multi_i_am_master() && !is_observer() && N_players == 0)
+	{
+		switch (data[0])
+		{
+			case UPID_PDATA:
+			case UPID_MDATA_PNORM:
+			case UPID_MDATA_PNEEDACK:
+			case UPID_P2P_PING:
+			case UPID_P2P_PONG:
+			case UPID_PROXY:
+			case UPID_REATTEMPT_DIRECT:
+				return;
+		}
+	}
+
 	int result;
 	switch (data[0])
 	{
