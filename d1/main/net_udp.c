@@ -4659,6 +4659,10 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 
 	if (data)
 	{
+		// Only if we wait for it. We may play the level already, or couldn't join.
+		if (Network_status != NETSTAT_WAITING && !is_observer())
+			return;
+
 		int packet_valid = net_udp_process_game_info(data, data_len, sender_addr, 0, 1);
 		if(! packet_valid ) {
 			con_printf(CON_URGENT, "Dropped invalid sync packet.\n");
