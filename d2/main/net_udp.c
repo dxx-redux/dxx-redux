@@ -7230,7 +7230,8 @@ void net_udp_process_p2p_ping(ubyte *data, struct _sockaddr sender_addr, int dat
 		Netgame.players[0].LastPacketTime = timer_query();
 	}
 
-	if (from_player == multi_who_is_master() && is_master_ip(sender_addr)) {
+	// Another player can have the host pass on a ping that says it's the host's
+	if (!is_proxy && from_player == multi_who_is_master() && is_master_ip(sender_addr)) {
 		host_ping_data = time;
 		host_ping_time = timer_query();
 	}
