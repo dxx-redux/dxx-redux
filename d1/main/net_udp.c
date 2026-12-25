@@ -896,7 +896,7 @@ int valid_sender(ubyte *data, int data_len, struct _sockaddr sender_addr) {
 }
 
 
-int valid_ip(ubyte *data, int data_len, struct _sockaddr sender_addr) {
+int valid_ip(ubyte *data, int data_len, struct _sockaddr sender_addr, int is_proxy) {
 	ubyte pid = data[0];
 
 	switch(pid) {
@@ -906,14 +906,18 @@ int valid_ip(ubyte *data, int data_len, struct _sockaddr sender_addr) {
 		case UPID_GAME_INFO: 
 		case UPID_DUMP: 
 		case UPID_ADDPLAYER:
-		// case UPID_SYNC: 
-		// case UPID_OBJECT_DATA:
+		case UPID_SYNC:
+		case UPID_OBJECT_DATA:
 		case UPID_PING: 
 		case UPID_ENDLEVEL_H: 
 		case UPID_REATTEMPT_DIRECT: 
 			if(! is_master_ip(sender_addr)) {
 				drop_rx_packet(data, "sent from ip not belonging to game master"); 
 				return 0; 
+			}
+			if(is_proxy) {
+				drop_rx_packet(data, "not sent by the game master itself");
+				return 0;
 			}
 
 		// Player-based IP checking done in handle_ / process_ functions 
@@ -1023,8 +1027,12 @@ int valid_netgame_status(ubyte *data, int data_len, struct _sockaddr sender_addr
 
 		// Not after the join failed or was refused
 		case UPID_SYNC:
-		case UPID_OBJECT_DATA:
 			rv = Network_status != NETSTAT_MENU;
+		break;
+
+		// Only while we join
+		case UPID_OBJECT_DATA:
+			rv = Network_status == NETSTAT_WAITING;
 		break;
 
 		case UPID_ENDLEVEL_H:
@@ -1044,8 +1052,8 @@ int valid_netgame_status(ubyte *data, int data_len, struct _sockaddr sender_addr
 	return rv; 
 }
 
-int pass_security_check(ubyte *data, struct _sockaddr sender_addr, int data_len, int check_ip) {
-	return ((! check_ip) || valid_ip(data, data_len, sender_addr)) &&
+int pass_security_check(ubyte *data, struct _sockaddr sender_addr, int data_len, int is_proxy) {
+	return valid_ip(data, data_len, sender_addr, is_proxy) &&
 	       valid_size(data, data_len, sender_addr) &&
 	       valid_token(data, data_len, sender_addr) &&
 	       valid_sender(data, data_len, sender_addr) &&
@@ -2476,26 +2484,25 @@ void net_udp_read_object_packet( ubyte *data, int data_len )
 					net_udp_object_sync_failed();
 					return;
 				}
+#ifdef WORDS_BIGENDIAN
+				object_rw_swap((object_rw *)&data[loc], 1);
+#endif
+				if (!multi_check_object_rw((object_rw *)&data[loc]))
+				{
+					net_udp_object_sync_failed();
+					return;
+				}
 				obj = &Objects[objnum];
 				if (obj->segnum != -1)
 					obj_unlink(objnum);
 				Assert(obj->segnum == -1);
 				Assert(objnum < MAX_OBJECTS);
-#ifdef WORDS_BIGENDIAN
-				object_rw_swap((object_rw *)&data[loc], 1);
-#endif
 				multi_object_rw_to_object((object_rw *)&data[loc], obj);
 				loc += sizeof(object_rw);
 				segnum = obj->segnum;
 				obj->next = obj->prev = obj->segnum = -1;
 				obj->attached_obj = -1;
-				if (segnum > Highest_segment_index)
-				{
-					net_udp_object_sync_failed();
-					return;
-				}
-				if (segnum > -1)
-					obj_link(obj-Objects,segnum);
+				obj_link(obj-Objects,segnum);
 				if (obj_owner == my_pnum) 
 					map_objnum_local_to_local(objnum);
 				else if (obj_owner != -1)
@@ -3419,7 +3426,7 @@ void net_udp_process_packet(ubyte *data, struct _sockaddr sender_addr, int lengt
 	UDP_sequence_packet their;
 	memset(&their, 0, sizeof(UDP_sequence_packet));
 
-	if(! pass_security_check(data, sender_addr, length, ! is_proxy)) {
+	if(! pass_security_check(data, sender_addr, length, is_proxy)) {
 		con_printf(CON_URGENT, "Dropped pid %s: failed security checks.\n", msg_name(data[0])); 
 		return;
 	}
@@ -4678,6 +4685,22 @@ net_udp_set_game_mode(int gamemode, ubyte join_as_obs)
 	}
 }
 
+// Do we have the objects of all players? If some of the packets got lost, or the host sent something else, we may not.
+static int net_udp_got_player_objects(void)
+{
+	int i;
+
+	for (i = 0; i < MAX_PLAYERS; i++)
+	{
+		object *obj = &Objects[Players[i].objnum];
+
+		if (obj->type != OBJ_PLAYER && obj->type != OBJ_GHOST)
+			return 0;
+		obj->id = i;
+	}
+	return 1;
+}
+
 void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr sender_addr )
 {
 
@@ -4775,6 +4798,12 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 	if (Network_rejoined)
 		for (i=0; i<N_players;i++)
 			Players[i].net_killed_total = Netgame.killed[i];
+
+	if (Network_rejoined && !net_udp_got_player_objects())
+	{
+		net_udp_object_sync_failed();
+		return;
+	}
 
 	PlayerCfg.NetlifeKills -= Players[Player_num].net_kills_total;
 	PlayerCfg.NetlifeKilled -= Players[Player_num].net_killed_total;

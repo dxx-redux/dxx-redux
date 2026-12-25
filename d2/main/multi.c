@@ -7419,6 +7419,144 @@ void multi_object_to_object_rw(object *obj, object_rw *obj_rw)
 	}
 }
 
+static int multi_model_exists (int num)
+{
+	return num >= 0 && num < N_polygon_models && Polygon_models[num].model_data;
+}
+
+// Check an object that the host sends while we join, before we use it. Returns 0 if it can't be right.
+// Numbers that only matter later, and that a level can have wrong too, are set to something that works.
+int multi_check_object_rw(object_rw *obj_rw)
+{
+	if (obj_rw->segnum < 0 || obj_rw->segnum > Highest_segment_index)
+		return 0;
+
+	// The host only sends these types, see net_udp_send_objects
+	switch (obj_rw->type)
+	{
+		case OBJ_ROBOT:
+			// We can't finish its morph, so show the complete robot
+			if (obj_rw->control_type == CT_MORPH)
+			{
+				obj_rw->control_type = CT_AI;
+				vm_vec_zero(&obj_rw->mtype.phys_info.rotvel);
+			}
+			if (obj_rw->render_type == RT_MORPH)
+				obj_rw->render_type = RT_POLYOBJ;
+
+			if (obj_rw->id >= N_robot_types || obj_rw->render_type != RT_POLYOBJ ||
+				(obj_rw->control_type != CT_AI && obj_rw->control_type != CT_NONE))
+				return 0;
+
+			if (obj_rw->contains_type == OBJ_POWERUP ? !multi_powerup_exists(obj_rw->contains_id) :
+				(obj_rw->contains_type != OBJ_ROBOT || obj_rw->contains_id < 0 || obj_rw->contains_id >= N_robot_types))
+				obj_rw->contains_count = 0;
+
+			if (obj_rw->control_type == CT_AI)
+			{
+				if (obj_rw->ctype.ai_info.CURRENT_GUN < 0 || obj_rw->ctype.ai_info.CURRENT_GUN >= MAX_GUNS)
+					obj_rw->ctype.ai_info.CURRENT_GUN = 0;
+				if (obj_rw->ctype.ai_info.hide_segment < 0 || obj_rw->ctype.ai_info.hide_segment > Highest_segment_index)
+					obj_rw->ctype.ai_info.hide_segment = obj_rw->segnum;
+
+				// The host doesn't send the path itself
+				obj_rw->ctype.ai_info.hide_index = -1;
+				obj_rw->ctype.ai_info.path_length = 0;
+				obj_rw->ctype.ai_info.cur_path_index = 0;
+			}
+			break;
+
+		case OBJ_POWERUP:
+			if (obj_rw->id >= N_powerup_types || obj_rw->render_type != RT_POWERUP ||
+				(obj_rw->control_type != CT_POWERUP && obj_rw->control_type != CT_NONE))
+				return 0;
+			break;
+
+		case OBJ_HOSTAGE:
+			if (obj_rw->render_type != RT_HOSTAGE ||
+				(obj_rw->control_type != CT_POWERUP && obj_rw->control_type != CT_NONE))
+				return 0;
+			break;
+
+		case OBJ_CNTRLCEN:
+			if (obj_rw->render_type != RT_POLYOBJ ||
+				(obj_rw->control_type != CT_CNTRLCEN && obj_rw->control_type != CT_NONE))
+				return 0;
+			break;
+
+		case OBJ_WEAPON: // A mine that came with the level
+			if (obj_rw->id != PMINE_ID || obj_rw->render_type != RT_POLYOBJ ||
+				(obj_rw->control_type != CT_WEAPON && obj_rw->control_type != CT_NONE))
+				return 0;
+
+			if (obj_rw->ctype.laser_info.parent_num < 0 || obj_rw->ctype.laser_info.parent_num >= MAX_OBJECTS)
+				obj_rw->ctype.laser_info.parent_num = 0;
+			obj_rw->ctype.laser_info.last_hitobj = -1;
+			obj_rw->ctype.laser_info.track_goal = -1;
+			break;
+
+		case OBJ_PLAYER:
+			if (obj_rw->id >= MAX_PLAYERS)
+				return 0;
+			// fall through
+		case OBJ_GHOST: // A player who isn't here, or a reactor that's gone
+			if (obj_rw->render_type != RT_POLYOBJ && obj_rw->render_type != RT_NONE)
+				return 0;
+
+			switch (obj_rw->control_type)
+			{
+				case CT_NONE:
+				case CT_FLYING:
+				case CT_SLEW:
+				case CT_REMOTE:
+					break;
+				case CT_CNTRLCEN:
+					if (obj_rw->type == OBJ_GHOST)
+						break;
+					// fall through
+				default:
+					return 0;
+			}
+
+			// Their objects always stay
+			obj_rw->flags &= ~OF_SHOULD_BE_DEAD;
+			obj_rw->lifeleft = IMMORTAL_TIME;
+			break;
+
+		default:
+			return 0;
+	}
+
+	obj_rw->flags &= ~OF_ATTACHED; // Only for fireballs
+
+	if (obj_rw->render_type == RT_POLYOBJ)
+	{
+		polyobj_info *pobj = &obj_rw->rtype.pobj_info;
+		polymodel *pm;
+
+		if (!multi_model_exists(pobj->model_num))
+			return 0;
+		pm = &Polygon_models[pobj->model_num];
+
+		pobj->subobj_flags &= (1 << pm->n_models) - 1;
+		if (pobj->tmap_override < -1 || pobj->tmap_override >= MAX_TEXTURES || pm->n_textures > 12) // See draw_polygon_object
+			pobj->tmap_override = -1;
+		if (pobj->alt_textures < 0 || pobj->alt_textures > MAX_PLAYERS || pm->n_textures > N_PLAYER_SHIP_TEXTURES)
+			pobj->alt_textures = 0;
+	}
+	else if (obj_rw->render_type != RT_NONE)
+	{
+		struct vclip_info *vci = &obj_rw->rtype.vclip_info;
+
+		if (!multi_vclip_exists(vci->vclip_num))
+			return 0;
+		if (vci->framenum < 0 || vci->framenum >= Vclip[vci->vclip_num].num_frames)
+			vci->framenum = 0;
+	}
+
+	return 1;
+}
+
 // turn object_rw to object after receiving
 void multi_object_rw_to_object(object_rw *obj_rw, object *obj)
 {
