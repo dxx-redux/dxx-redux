@@ -36,6 +36,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "wall.h"
 #include "cntrlcen.h"
 #include "powerup.h"
+#include "hostage.h"
 #include "polyobj.h"
 #include "bm.h"
 #include "endlevel.h"
@@ -5632,8 +5633,10 @@ int multi_check_object_rw(object_rw *obj_rw)
 			if (obj_rw->render_type == RT_MORPH)
 				obj_rw->render_type = RT_POLYOBJ;
 
-			if (obj_rw->id >= N_robot_types || obj_rw->render_type != RT_POLYOBJ ||
-				(obj_rw->control_type != CT_AI && obj_rw->control_type != CT_NONE))
+			// A level can have invisible robots
+			if (obj_rw->id >= N_robot_types || (obj_rw->render_type != RT_POLYOBJ && obj_rw->render_type != RT_NONE) ||
+				(obj_rw->control_type != CT_AI && obj_rw->control_type != CT_NONE) ||
+				!multi_model_exists(Robot_info[obj_rw->id].model_num))
 				return 0;
 
 			if (obj_rw->contains_type == OBJ_POWERUP ? !multi_powerup_exists(obj_rw->contains_id) :
@@ -5658,12 +5661,16 @@ int multi_check_object_rw(object_rw *obj_rw)
 			if (obj_rw->id >= N_powerup_types || obj_rw->render_type != RT_POWERUP ||
 				(obj_rw->control_type != CT_POWERUP && obj_rw->control_type != CT_NONE))
 				return 0;
+			if (!multi_vclip_exists(obj_rw->rtype.vclip_info.vclip_num)) // It can be wrong in the level
+				obj_rw->rtype.vclip_info.vclip_num = Powerup_info[obj_rw->id].vclip_num;
 			break;
 
 		case OBJ_HOSTAGE:
 			if (obj_rw->render_type != RT_HOSTAGE ||
 				(obj_rw->control_type != CT_POWERUP && obj_rw->control_type != CT_NONE))
 				return 0;
+			if (!multi_vclip_exists(obj_rw->rtype.vclip_info.vclip_num))
+				obj_rw->rtype.vclip_info.vclip_num = Hostage_vclip_num[0];
 			break;
 
 		case OBJ_CNTRLCEN:
@@ -5866,7 +5873,15 @@ void multi_object_rw_to_object(object_rw *obj_rw, object *obj)
 		{
 			int i;
 			if (obj->render_type == RT_NONE && obj->type != OBJ_GHOST) // HACK: when a player is dead or not connected yet, clients still expect to get polyobj data - even if render_type == RT_NONE at this time.
+			{
+				if (obj->type == OBJ_ROBOT) // An invisible one still moves its parts
+				{
+					memset(&obj->rtype.pobj_info, 0, sizeof(obj->rtype.pobj_info));
+					obj->rtype.pobj_info.model_num = Robot_info[obj->id].model_num;
+					obj->rtype.pobj_info.tmap_override = -1;
+				}
 				break;
+			}
 			obj->rtype.pobj_info.model_num                = obj_rw->rtype.pobj_info.model_num;
 			for (i=0;i<MAX_SUBMODELS;i++)
 			{
