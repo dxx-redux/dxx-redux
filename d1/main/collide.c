@@ -1272,8 +1272,13 @@ void drop_player_eggs_remote(object *playerobj, ubyte remote)
 		{
 			int boxes = VulcanAmmoBoxesOnBoard[playerobj->id];
 			while (boxes > 0) {
-				if (call_object_create_egg(playerobj, 1, OBJ_POWERUP, POW_VULCAN_AMMO) == -1)
-					break;	// no room for more
+				if (call_object_create_egg(playerobj, 1, OBJ_POWERUP, POW_VULCAN_AMMO) == -1) {
+					// no room for more, so there is less ammo in the game from now on
+					con_printf(CON_URGENT, "Lost %i of %i vulcan ammo boxes dropped by %s (%i/%i items dropped, %i/%i objects in use)\n",
+						boxes, VulcanAmmoBoxesOnBoard[playerobj->id], Players[playerobj->id].callsign,
+						Net_create_loc, MAX_NET_CREATE_OBJECTS, num_objects, MAX_OBJECTS);
+					break;
+				}
 				boxes -= 1;
 			}
 		}
