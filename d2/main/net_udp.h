@@ -83,9 +83,9 @@ void net_udp_send_obs_quit();
 #endif
 
 #define UPID_P2P_PING	25
-#define UPID_P2P_PING_SIZE	(1 + 4 + 1 + 8 + 1 + 1) // pid, player_from, time sent, force_direct, detected loss %
+#define UPID_P2P_PING_SIZE	(1 + 4 + 1 + 8 + 1 + 1) // pid, token, player_from, secret and time sent, force_direct, detected loss %
 #define UPID_P2P_PONG	26
-#define UPID_P2P_PONG_SIZE	(1 + 4 + 1 + 8 + 1) // pid, player_from, time sent, initiate_connection
+#define UPID_P2P_PONG_SIZE	(1 + 4 + 1 + 8 + 1) // pid, token, player_from, secret and time from the ping, kind
 #define UPID_PROXY    27
 #define UPID_PROXY_HEADER_SIZE (3 + 4)
 #define UPID_REATTEMPT_DIRECT 28

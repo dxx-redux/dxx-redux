@@ -131,10 +131,9 @@ extern void multi_reset_object_texture(object *objp);
 
 static void net_udp_broadcast_game_info(ubyte info_upid);
 
-void net_udp_process_p2p_ping(ubyte *data, struct _sockaddr sender_addr, int data_len);
-void net_udp_process_p2p_pong(ubyte *data, struct _sockaddr sender_addr, int data_len);
+void net_udp_process_p2p_ping(ubyte *data, struct _sockaddr sender_addr, int data_len, int is_proxy);
+void net_udp_process_p2p_pong(ubyte *data, struct _sockaddr sender_addr, int data_len, int is_proxy);
 void net_udp_process_proxy(ubyte *data, struct _sockaddr sender_addr, int data_len);
-void net_udp_send_p2p_pong(int to_player, fix64 time, int initiating_connection);
 void net_udp_send_to_player(ubyte* data, int len, int to_player);
 void net_udp_send_to_player_direct(ubyte* data, int len, int to_player);
 void net_udp_send_to_player_proxy(ubyte* data, int len, int to_player, int through_player);
@@ -197,6 +196,11 @@ uint player_tokens[MAX_PLAYERS+4];
 const struct connection_status CONNECTION_NONE = {CONNT_NONE, 0, 0};
 const char MAX_CONNECTIONS = 8; 
 const ubyte MAX_HOLEPUNCH_ATTEMPTS = 30; 
+
+// We put a secret in our pings that only the player who gets them knows. They send it back in the pong, so we can tell
+// that the address a pong comes from is really theirs.
+static uint64_t ping_secret[MAX_PLAYERS]; // 0 if we didn't send them a ping yet
+static fix64 host_ping_data = 0, host_ping_time = 0; // From the last ping we got from the host
 
 struct connection_status connection_statuses[8]; 
 
@@ -785,28 +789,35 @@ typedef struct direct_join
 
 
 int generate_token() {
+	int token;
 #ifdef _WIN32
-  // WIN32 cryptographically secure random
-  HCRYPTPROV prov;
-  if (CryptAcquireContext(&prov, NULL, NULL,
-                          PROV_RSA_FULL, 0)) {
-    int li = 0;
-    if (CryptGenRandom(prov, sizeof(li), (BYTE *)&li)) { 	
-      return li; 
-    }	
-   }
-
-   // Not cryptographically secure, but apparently we can't do that
-   con_printf(CON_DEBUG, "Using cryptographically insecure token.\n"); 
-   srand(time(NULL));
-   return rand(); 
+	// WIN32 cryptographically secure random
+	HCRYPTPROV prov;
+	if (CryptAcquireContext(&prov, NULL, NULL, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT)) {
+		int ok = CryptGenRandom(prov, sizeof(token), (BYTE *)&token);
+		CryptReleaseContext(prov, 0);
+		if (ok)
+			return token;
+	}
 #else
-
-    // POSIX secure random
-    return random(); 
+	// POSIX secure random
+	FILE *f = fopen("/dev/urandom", "rb");
+	if (f) {
+		int ok = fread(&token, sizeof(token), 1, f) == 1;
+		fclose(f);
+		if (ok)
+			return token;
+	}
 #endif
 
-
+	// Not cryptographically secure, but apparently we can't do that
+	static int seeded = 0;
+	con_printf(CON_DEBUG, "Using cryptographically insecure token.\n");
+	if (!seeded) {
+		srand(time(NULL));
+		seeded = 1;
+	}
+	return rand();
 }
 
 void drop_rx_packet(ubyte  *data, char* reason) {
@@ -1869,6 +1880,7 @@ net_udp_new_player(UDP_sequence_packet *their)
 	}	
 	//memcpy(&Netgame.players[pnum].protocol.udp.addr, &their->player.protocol.udp.addr, sizeof(struct _sockaddr));
 	update_address_for_player(pnum, their->player.protocol.udp.addr);
+	ping_secret[pnum] = 0; // The one who had this number before may know it
 
 	if(multi_i_am_master()) {
 		connection_statuses[pnum].type = CONNT_DIRECT;
@@ -3644,11 +3656,11 @@ void net_udp_process_packet(ubyte *data, struct _sockaddr sender_addr, int lengt
 			break;
 #endif
 		case UPID_P2P_PING:
-			net_udp_process_p2p_ping( data, sender_addr, length);
+			net_udp_process_p2p_ping( data, sender_addr, length, is_proxy );
 			break;
 
 		case UPID_P2P_PONG:
-			net_udp_process_p2p_pong( data, sender_addr, length);
+			net_udp_process_p2p_pong( data, sender_addr, length, is_proxy );
 			break;			
 
 		case UPID_PROXY:
@@ -4729,7 +4741,8 @@ void net_udp_reset_connection_statuses() {
 		connection_statuses[i] = CONNECTION_NONE;
 		connection_statuses[i].holepunch_attempts = 0;
 		connection_statuses[i].proxy_through = 0;
-		connection_statuses[i].last_direct_pong = 0;  
+		connection_statuses[i].last_direct_pong = 0;
+		ping_secret[i] = 0;
 
 		count_pdata_received[i] = 0;
 		last_pdata_received_at[0] = 0; 
@@ -4741,6 +4754,8 @@ void net_udp_reset_connection_statuses() {
 			last_direct_attempt[i][j] = 0; 
 		}
 	}
+
+	host_ping_time = 0;
 
 	netgame_token = my_player_token = generate_token(); 
 	con_printf(CON_DEBUG, "Generated token %d in net_udp_reset_connection_statuses\n", netgame_token); 
@@ -7087,7 +7102,12 @@ void net_udp_process_p2p_reattempt_direct (ubyte *data, struct _sockaddr sender_
 	reattemptDirect(pnum); 
 }
 
-void net_udp_send_p2p_ping (int to_player, int force_direct, fix64 time) {
+// Time in milliseconds, starts over after a minute
+static int net_udp_ping_clock(void) {
+	return (timer_query() * 1000 / F1_0) & 0xffff;
+}
+
+void net_udp_send_p2p_ping (int to_player, int force_direct) {
 	ubyte buf[UPID_P2P_PING_SIZE]; 
 	int len = 0;
 
@@ -7105,12 +7125,17 @@ void net_udp_send_p2p_ping (int to_player, int force_direct, fix64 time) {
 		force_direct = 1; 
 	}
 
+	while (!ping_secret[to_player]) {
+		ping_secret[to_player] = ((uint64_t)(uint)generate_token() << 32) | ((uint)generate_token() & 0xffff0000);
+	}
+	uint64_t ping_data = ping_secret[to_player] | net_udp_ping_clock();
+
 	memset(&buf, 0, UPID_P2P_PING_SIZE);
 
 	buf[len] = UPID_P2P_PING; len++; 
 	PUT_INTEL_INT(buf + len, netgame_token); len += 4; 
 	buf[len] = Player_num; len++;
-	memcpy(buf + len, &time, 8); len += 8;
+	memcpy(buf + len, &ping_data, 8); len += 8;
 	buf[len] = force_direct; len++; 
 	buf[len] = Netgame.players[to_player].loss; len++; 
 
@@ -7133,7 +7158,34 @@ ushort port_from_sockaddr(struct _sockaddr addr) {
 }
 
 
-void net_udp_process_p2p_ping(ubyte *data, struct _sockaddr sender_addr, int data_len) {
+// The last byte of a pong
+#define P2P_PONG_PROXY		0 // Answer to a ping that came through another player
+#define P2P_PONG_DIRECT		1 // Answer to a direct ping, so this connection works both ways
+#define P2P_PONG_ADDRESS	2 // Sent directly to show our address, says nothing about the time
+
+// Send back the data from their ping, to addr or else to the address we have for them
+static void net_udp_send_p2p_pong (int to_player, fix64 ping_data, int kind, struct _sockaddr *addr) {
+	ubyte buf[UPID_P2P_PONG_SIZE];
+	int len = 0;
+
+	memset(&buf, 0, UPID_P2P_PONG_SIZE);
+
+	buf[len] = UPID_P2P_PONG; len++;
+	PUT_INTEL_INT(buf + len, netgame_token); len += 4;
+	buf[len] = Player_num; len++;
+	memcpy(buf + len, &ping_data, 8); len += 8;
+	buf[len] = kind; len++;
+
+	if(kind == P2P_PONG_PROXY) {
+		net_udp_send_to_player(buf, sizeof(buf), to_player);
+	} else if(addr) {
+		dxx_sendto(UDP_Socket[0], buf, sizeof(buf), 0, (struct sockaddr *)addr, sizeof(struct _sockaddr));
+	} else {
+		net_udp_send_to_player_direct(buf, sizeof(buf), to_player);
+	}
+}
+
+void net_udp_process_p2p_ping(ubyte *data, struct _sockaddr sender_addr, int data_len, int is_proxy) {
 	int len = 0;
 	len++; // Skip packet id
 	len += 4; // token
@@ -7169,21 +7221,13 @@ void net_udp_process_p2p_ping(ubyte *data, struct _sockaddr sender_addr, int dat
 		Netgame.players[0].LastPacketTime = timer_query();
 	}
 
-	// If I can hear a direct ping, I can probably reply
+	if (from_player == multi_who_is_master() && is_master_ip(sender_addr)) {
+		host_ping_data = time;
+		host_ping_time = timer_query();
+	}
+
+	// If I can hear a direct ping, I can probably reply. But anyone can send one, so don't take their address from it.
 	if(direct_ping) {
-		// Don't update master, non-existent player, or me
-		if( (from_player == multi_who_is_master()) || 
-			(from_player == Player_num)) {
-
-			char log_comment[100];
-			snprintf(log_comment, 100, "Cannot update address -- illegal player num %d (==%d, == %d)", from_player,
-				multi_who_is_master(), Player_num);
-			net_log_comment(log_comment); 
-		} else {
-			update_address_for_player(from_player, sender_addr);
-		}
-
-
 		// Restablish direct attempt, if we aren't already doing that
 		if(connection_statuses[from_player].type == CONNT_PROXY) {
 			char comment[100];
@@ -7197,31 +7241,17 @@ void net_udp_process_p2p_ping(ubyte *data, struct _sockaddr sender_addr, int dat
 	}	
 
 
-	net_udp_send_p2p_pong(from_player, time, direct_ping); 
-}
-
-
-void net_udp_send_p2p_pong (int to_player, fix64 time, int direct_ping) {
-	ubyte buf[UPID_P2P_PONG_SIZE]; 
-	int len = 0;
-
-	memset(&buf, 0, UPID_P2P_PONG_SIZE);
-
-	buf[len] = UPID_P2P_PONG; len++; 
-	PUT_INTEL_INT(buf + len, netgame_token); len += 4; 
-	buf[len] = Player_num; len++;
-	memcpy(buf + len, &time, 8); len += 8;
-	buf[len] = direct_ping; len++; 
-
-	if(direct_ping) {
-		net_udp_send_to_player_direct(buf, sizeof(buf), to_player); 
-	} else {
-		net_udp_send_to_player(buf, sizeof(buf), to_player); 
+	if (is_proxy) {
+		net_udp_send_p2p_pong(from_player, time, P2P_PONG_PROXY, NULL);
+		// They may not have the right address for us
+		net_udp_send_p2p_pong(from_player, time, P2P_PONG_ADDRESS, NULL);
+	} else if (direct_ping) {
+		net_udp_send_p2p_pong(from_player, time, P2P_PONG_DIRECT, &sender_addr);
 	}
-
 }
 
-void net_udp_process_p2p_pong(ubyte *data, struct _sockaddr sender_addr, int data_len) {
+
+void net_udp_process_p2p_pong(ubyte *data, struct _sockaddr sender_addr, int data_len, int is_proxy) {
 	int len = 1; // Skip pid
 	len += 4; // token 
 	int from_player = data[len]; len++;
@@ -7229,37 +7259,47 @@ void net_udp_process_p2p_pong(ubyte *data, struct _sockaddr sender_addr, int dat
 		drop_rx_packet(data, "invalid player number");
 		return;
 	}
-	fix64 sent_time;
-	memcpy(&sent_time, data + len, 8); len += 8;
-	int direct_pong = data[len]; len++;
+	uint64_t ping_data;
+	memcpy(&ping_data, data + len, 8); len += 8;
+	int kind = data[len]; len++;
+
+	if (!ping_secret[from_player] || (ping_data & ~(uint64_t)0xffff) != ping_secret[from_player]) {
+		drop_rx_packet(data, "not an answer to our ping");
+		return;
+	}
 
 	// Get the ping time
-	Netgame.players[from_player].ping = f2i(fixmul(timer_query() - sent_time,i2f(1000)));
-	
-	if (Netgame.players[from_player].ping < 0)
-		Netgame.players[from_player].ping = 0;
-		
-	if (Netgame.players[from_player].ping > 9999)
-		Netgame.players[from_player].ping = 9999;
+	if (kind != P2P_PONG_ADDRESS) {
+		Netgame.players[from_player].ping = (net_udp_ping_clock() - (int)(ping_data & 0xffff)) & 0xffff;
+
+		if (Netgame.players[from_player].ping > 9999)
+			Netgame.players[from_player].ping = 9999;
+	}
 
 	// Don't update master, non-existent player, or me
 	if(from_player < 1 || from_player == Player_num) {
 		return;
 	}
 
-	// If this was direct, update the address!	
-	if(direct_pong) {
-		if(connection_statuses[from_player].type != CONNT_DIRECT) {
-			net_log_comment("Received direct pong, connection upgraded to direct.");
-		}
+	// If this was direct, update the address!
+	if(kind != P2P_PONG_PROXY && ! is_proxy) {
+		int new_address = !is_player_ip(sender_addr, from_player);
 
-		connection_statuses[from_player].last_direct_pong = timer_query(); 
-		connection_statuses[from_player].type = CONNT_DIRECT;
-
-	    if(memcmp(&Netgame.players[from_player].protocol.udp.addr, &sender_addr, sizeof(struct _sockaddr))) {
+		if(new_address) {
 			update_address_for_player(from_player, sender_addr);
 		}
-	}	
+
+		if(kind == P2P_PONG_DIRECT) {
+			if(connection_statuses[from_player].type != CONNT_DIRECT) {
+				net_log_comment("Received direct pong, connection upgraded to direct.");
+			}
+
+			connection_statuses[from_player].last_direct_pong = timer_query();
+			connection_statuses[from_player].type = CONNT_DIRECT;
+		} else if(new_address && connection_statuses[from_player].type == CONNT_PROXY) {
+			reattemptDirect(from_player); // See if we can reach them there
+		}
+	}
 }
 
 
@@ -7414,7 +7454,7 @@ void net_udp_p2p_ping_frame(fix64 time)
 		if( connection_statuses[i].holepunch_attempts < MAX_HOLEPUNCH_ATTEMPTS) {
 
 			if(time > lastPing[i] + pingTimeSetup) {	
-				net_udp_send_p2p_ping(i, 1, time); 
+				net_udp_send_p2p_ping(i, 1);
 				sentping = 1; 
 				connection_statuses[i].holepunch_attempts++; 
 			}
@@ -7422,7 +7462,12 @@ void net_udp_p2p_ping_frame(fix64 time)
 
 		// Connection measurement / heartbeat ping
 		if(time > lastPing[i] + pingTimeHeartbeat) {	
-			net_udp_send_p2p_ping(i, 0, time); 
+			net_udp_send_p2p_ping(i, 0);
+
+			// If our address changed, the host still sends to the old one
+			if(i == multi_who_is_master() && host_ping_time && time > host_ping_time + F1_0*2) {
+				net_udp_send_p2p_pong(i, host_ping_data, P2P_PONG_ADDRESS, NULL);
+			}
 			sentping = 1; 
 		}
 
