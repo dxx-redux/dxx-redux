@@ -2411,6 +2411,19 @@ static void net_udp_object_sync_failed(void)
 	nm_messagebox(NULL, 1, TXT_OK, TXT_NET_SYNC_FAILED);
 }
 
+// Set while we get the level's objects and our own. They keep the host's object numbers, so they must all be in
+// before we look for free ones for the other players' objects.
+static int object_sync_numbered = 0;
+
+static void net_udp_end_numbered_objects(void)
+{
+	if (object_sync_numbered)
+	{
+		special_reset_objects();
+		object_sync_numbered = 0;
+	}
+}
+
 void net_udp_read_object_packet( ubyte *data, int data_len )
 {
 	multi_received_objects = 1; 
@@ -2418,7 +2431,7 @@ void net_udp_read_object_packet( ubyte *data, int data_len )
 	// Object from another net player we need to sync with
 	object *obj;
 	sbyte obj_owner;
-	static int mode = 0, object_count = 0, my_pnum = 0;
+	static int object_count = 0, my_pnum = 0;
 	int i = 0, segnum = 0, objnum = 0, remote_objnum = 0, nobj = 0, loc = 9;
 	
 	if (data_len < loc)
@@ -2452,17 +2465,13 @@ void net_udp_read_object_packet( ubyte *data, int data_len )
 			Network_rejoined = 1;
 			my_pnum = obj_owner;
 			if(!is_observer()) { change_playernum_to(my_pnum); }
-			mode = 1;
+			object_sync_numbered = 1;
 			object_count = 0;
 		}
 		else if (objnum == -2)
 		{
 			// Special debug checksum marker for entire send
-			if (mode == 1)
-			{
-				special_reset_objects();
-				mode = 0;
-			}
+			net_udp_end_numbered_objects();
 			if (remote_objnum != object_count) {
 				Int3();
 			}
@@ -2473,21 +2482,18 @@ void net_udp_read_object_packet( ubyte *data, int data_len )
 				return;
 			}
 		}
+		else if (!object_sync_numbered && ((obj_owner == my_pnum) || (obj_owner == -1)))
+		{
+			// Too late, its number may be taken already. Don't count it, as if its packet got lost.
+			loc += sizeof(object_rw);
+		}
 		else 
 		{
 			object_count++;
 			if ((obj_owner == my_pnum) || (obj_owner == -1)) 
-			{
-				if (mode != 1)
-					Int3(); // SEE ROB
 				objnum = remote_objnum;
-			}
 			else {
-				if (mode == 1)
-				{
-					special_reset_objects();
-					mode = 0;
-				}
+				net_udp_end_numbered_objects();
 				objnum = obj_allocate();
 			}
 			if (objnum != -1) {
@@ -4814,6 +4820,8 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 		for (i=0; i<N_players;i++)
 			Players[i].net_killed_total = Netgame.killed[i];
 
+	net_udp_end_numbered_objects(); // In case the end of the objects got lost
+
 	if (Network_rejoined && !net_udp_got_player_objects())
 	{
 		net_udp_object_sync_failed();
@@ -5409,6 +5417,7 @@ net_udp_level_sync(void)
 
 	memset(&UDP_MData, 0, sizeof(UDP_mdata_info));
 	net_udp_noloss_init_mdata_queue();
+	object_sync_numbered = 0;
 
 //	my_segments_checksum = netmisc_calc_checksum(Segments, sizeof(segment)*(Highest_segment_index+1));
 
