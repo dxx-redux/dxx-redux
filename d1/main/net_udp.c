@@ -137,6 +137,7 @@ void net_udp_send_extras ();
 void net_udp_process_p2p_ping(ubyte *data, struct _sockaddr sender_addr, int data_len, int is_proxy);
 void net_udp_process_p2p_pong(ubyte *data, struct _sockaddr sender_addr, int data_len, int is_proxy);
 void net_udp_process_proxy(ubyte *data, struct _sockaddr sender_addr, int data_len);
+static void net_udp_ask_address(int pnum);
 void net_udp_send_to_player(ubyte* data, int len, int to_player);
 void net_udp_send_to_player_direct(ubyte* data, int len, int to_player);
 void net_udp_send_to_player_proxy(ubyte* data, int len, int to_player, int through_player);
@@ -868,6 +869,12 @@ int is_any_player_ip(struct _sockaddr addr) {
 	return 0; 
 }
 
+// Can this address send something for this player? The host passes on what the others send, and does the same check
+// (unless it's an older version).
+static int is_from_player(struct _sockaddr addr, int pnum) {
+	return is_player_ip(addr, pnum) || (!multi_i_am_master() && is_master_ip(addr));
+}
+
 int valid_sender(ubyte *data, int data_len, struct _sockaddr sender_addr) {
 	ubyte pid = data[0];
 
@@ -1063,12 +1070,49 @@ int valid_netgame_status(ubyte *data, int data_len, struct _sockaddr sender_addr
 	return rv; 
 }
 
+// Everyone who asks the host gets the token, so also check that a packet comes from the player it says
+static int valid_player(ubyte *data, int data_len, struct _sockaddr sender_addr) {
+	int pnum;
+
+	switch(data[0]) {
+		case UPID_PDATA:
+		case UPID_MDATA_PNORM:
+		case UPID_MDATA_PNEEDACK:
+		case UPID_OBSDATA:
+			pnum = data[5];
+			break;
+
+		case UPID_MDATA_ACK:
+			pnum = data[1];
+			break;
+
+		default:
+			return 1;
+	}
+
+	if (pnum < MAX_PLAYERS) {
+		// All observers have the same number
+		if (multi_i_am_master() && Netgame.max_numobservers > 0 && pnum == OBSERVER_PLAYER_ID) {
+			if (is_observer_ip(sender_addr))
+				return 1;
+		} else if (is_from_player(sender_addr, pnum)) {
+			return 1;
+		} else {
+			net_udp_ask_address(pnum);
+		}
+	}
+
+	drop_rx_packet(data, "not sent by that player");
+	return 0;
+}
+
 int pass_security_check(ubyte *data, struct _sockaddr sender_addr, int data_len, int is_proxy) {
 	return valid_ip(data, data_len, sender_addr, is_proxy) &&
 	       valid_size(data, data_len, sender_addr) &&
 	       valid_token(data, data_len, sender_addr) &&
 	       valid_sender(data, data_len, sender_addr) &&
-	       valid_netgame_status(data, data_len, sender_addr); 
+	       valid_netgame_status(data, data_len, sender_addr) &&
+	       valid_player(data, data_len, sender_addr);
 }
 
 
@@ -6309,7 +6353,7 @@ void net_udp_process_mdata (ubyte *data, int data_len, struct _sockaddr sender_a
 
 	// Check if it came from valid IP
 	if (Netgame.RetroProtocol) {
-		// For Retro Protocol, all we care about is that the sender's IP is from any player.
+		// valid_player checked who sent this, but they may have left the game.
 		if (!is_any_player_ip(sender_addr)) {
 			if (!multi_i_am_master() || Netgame.max_numobservers == 0 || pnum != OBSERVER_PLAYER_ID || !is_observer_ip(sender_addr)) {
 				drop_rx_packet(data, "not received from any player ip"); 
@@ -6764,11 +6808,6 @@ void net_udp_process_pdata ( ubyte *data, int data_len, struct _sockaddr sender_
 		return;
 	}
 
-	// Can't do this check -- proxies
-	//if(! is_player_ip(sender_addr, pd.Player_num)) {
-	//
-	//}
-
 	ubyte packet_num = 0; 
 	if(Netgame.RetroProtocol) 
 	{
@@ -6981,7 +7020,7 @@ static int net_udp_ping_clock(void) {
 	return (timer_query() * 1000 / F1_0) & 0xffff;
 }
 
-void net_udp_send_p2p_ping (int to_player, int force_direct) {
+void net_udp_send_p2p_ping (int to_player, int force_direct, int force_proxy) {
 	ubyte buf[UPID_P2P_PING_SIZE]; 
 	int len = 0;
 
@@ -6995,7 +7034,7 @@ void net_udp_send_p2p_ping (int to_player, int force_direct) {
 		resetProxy(to_player); 
 	}
 
-	if(connection_statuses[to_player].type == CONNT_DIRECT) {
+	if(connection_statuses[to_player].type == CONNT_DIRECT && !force_proxy) {
 		force_direct = 1; 
 	}
 
@@ -7019,6 +7058,23 @@ void net_udp_send_p2p_ping (int to_player, int force_direct) {
 		net_udp_send_to_player_proxy(buf, sizeof(buf), to_player, connection_statuses[to_player].proxy_through); 
 	}
 
+}
+
+// We got something from an address that isn't this player's, but maybe they have another one now. Then their answer to a
+// ping through the host comes from there too.
+static void net_udp_ask_address(int pnum) {
+	static fix64 last_asked[MAX_PLAYERS];
+
+	if (multi_i_am_master() || is_observer() || !Netgame.RetroProtocol || Network_status != NETSTAT_PLAYING)
+		return;
+	if (pnum >= N_players || pnum == Player_num || pnum == multi_who_is_master())
+		return;
+	// If we still hear them at the address we have, this is somebody else
+	if (timer_query() < last_pdata_received_at[pnum] + F1_0/2 || timer_query() < last_asked[pnum] + F1_0/2)
+		return;
+
+	last_asked[pnum] = timer_query();
+	net_udp_send_p2p_ping(pnum, 0, 1);
 }
 
 char* ip_from_sockaddr(struct _sockaddr addr) {
@@ -7156,8 +7212,9 @@ void net_udp_process_p2p_pong(ubyte *data, struct _sockaddr sender_addr, int dat
 		return;
 	}
 
-	// If this was direct, update the address!
-	if(kind != P2P_PONG_PROXY && ! is_proxy) {
+	// If this was direct, update the address! Also if they're answering a ping that came through the host, older
+	// versions don't send P2P_PONG_ADDRESS.
+	if(! is_proxy) {
 		int new_address = !is_player_ip(sender_addr, from_player);
 
 		if(new_address) {
@@ -7280,11 +7337,24 @@ void net_udp_process_proxy(ubyte* data, struct _sockaddr sender_addr, int data_l
 		return;
 	}
 
+	if (!is_from_player(sender_addr, from_player)) {
+		drop_rx_packet(data, "not sent by that player");
+		return;
+	}
+
+	// Players only send these through someone else, and only their own
+	ubyte* contents = data + UPID_PROXY_HEADER_SIZE;
+	int contents_len = data_len - UPID_PROXY_HEADER_SIZE;
+	if (contents_len < 6 || contents[5] != from_player ||
+		(contents[0] != UPID_PDATA && contents[0] != UPID_MDATA_PNORM &&
+		 contents[0] != UPID_P2P_PING && contents[0] != UPID_P2P_PONG)) {
+		drop_rx_packet(data, "illegal contents");
+		return;
+	}
+
 	if(to_player == Player_num) {
 		// For me?? :)
-		ubyte* contents = data + UPID_PROXY_HEADER_SIZE; 
-
-		net_udp_process_packet(contents, sender_addr, data_len - UPID_PROXY_HEADER_SIZE, 1 );
+		net_udp_process_packet(contents, sender_addr, contents_len, 1);
 
 	} else {
 		// Oh, we're forwarding.  
@@ -7329,7 +7399,7 @@ void net_udp_p2p_ping_frame(fix64 time)
 		if( connection_statuses[i].holepunch_attempts < MAX_HOLEPUNCH_ATTEMPTS) {
 
 			if(time > lastPing[i] + pingTimeSetup) {	
-				net_udp_send_p2p_ping(i, 1);
+				net_udp_send_p2p_ping(i, 1, 0);
 				sentping = 1; 
 				connection_statuses[i].holepunch_attempts++; 
 			}
@@ -7337,7 +7407,7 @@ void net_udp_p2p_ping_frame(fix64 time)
 
 		// Connection measurement / heartbeat ping
 		if(time > lastPing[i] + pingTimeHeartbeat) {	
-			net_udp_send_p2p_ping(i, 0);
+			net_udp_send_p2p_ping(i, 0, 0);
 
 			// If our address changed, the host still sends to the old one
 			if(i == multi_who_is_master() && host_ping_time && time > host_ping_time + F1_0*2) {
