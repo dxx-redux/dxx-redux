@@ -373,6 +373,18 @@ void init_ai_object(int objnum, int behavior, int hide_segment)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+//	Create the lists of segments for the boss of this level.
+//	Their order depends on where the boss is, and must be the same for all players in a netgame.
+void init_all_boss_segments(void)
+{
+	init_boss_segments(Boss_teleport_segs, &Num_boss_teleport_segs, 1);
+
+	#ifndef SHAREWARE
+		init_boss_segments(Boss_gate_segs, &Num_boss_gate_segs, 0);
+	#endif
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 void init_ai_objects(void)
 {
 	int	i;
@@ -386,11 +398,9 @@ void init_ai_objects(void)
 			init_ai_object(i, objp->ctype.ai_info.behavior, objp->ctype.ai_info.hide_segment);
 	}
 
-	init_boss_segments(Boss_teleport_segs, &Num_boss_teleport_segs, 1);
-
-	#ifndef SHAREWARE
-		init_boss_segments(Boss_gate_segs, &Num_boss_gate_segs, 0);
-	#endif
+	// In a netgame, StartNewLevelSub() has already done this.
+	if (!(Game_mode & GM_NETWORK))
+		init_all_boss_segments();
 
 	Boss_dying_sound_playing = 0;
 	Boss_dying = 0;

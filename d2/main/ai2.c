@@ -321,6 +321,18 @@ void init_boss_segments(short segptr[], int *num_segs, int size_check, int one_w
 extern void init_buddy_for_level(void);
 
 // ---------------------------------------------------------------------------------------------------------------------
+//	Create the lists of segments for the boss of this level.
+//	Their order depends on where the boss is, and must be the same for all players in a netgame.
+void init_all_boss_segments(void)
+{
+	init_boss_segments(Boss_gate_segs, &Num_boss_gate_segs, 0, 0);
+
+	init_boss_segments(Boss_teleport_segs, &Num_boss_teleport_segs, 1, 0);
+	if (Num_boss_teleport_segs == 1)
+		init_boss_segments(Boss_teleport_segs, &Num_boss_teleport_segs, 1, 1);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 void init_ai_objects(void)
 {
 	int	i;
@@ -334,11 +346,9 @@ void init_ai_objects(void)
 			init_ai_object(i, objp->ctype.ai_info.behavior, objp->ctype.ai_info.hide_segment);
 	}
 
-	init_boss_segments(Boss_gate_segs, &Num_boss_gate_segs, 0, 0);
-
-	init_boss_segments(Boss_teleport_segs, &Num_boss_teleport_segs, 1, 0);
-	if (Num_boss_teleport_segs == 1)
-		init_boss_segments(Boss_teleport_segs, &Num_boss_teleport_segs, 1, 1);
+	// In a netgame, StartNewLevelSub() has already done this.
+	if (!(Game_mode & GM_NETWORK))
+		init_all_boss_segments();
 
 	Boss_dying_sound_playing = 0;
 	Boss_dying = 0;
@@ -1934,7 +1944,7 @@ void teleport_boss(object *objp)
 
 #ifdef NETWORK
 	if (Game_mode & GM_MULTI)
-		multi_send_boss_actions(objp-Objects, 1, rand_segnum, 0);
+		multi_send_boss_actions(objp-Objects, 1, rand_index, 0);
 #endif
 
 	compute_segment_center(&objp->pos, &Segments[rand_segnum]);
