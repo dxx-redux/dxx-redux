@@ -251,6 +251,7 @@ extern int imulti_new_game; // True if we're starting a new game.
 
 extern int GetMyNetRanking();
 extern void ClipRank (ubyte *rank);
+extern void multi_copy_text (char *dest, const void *src, int len);
 int objnum_remote_to_local(int remote_obj, int owner);
 int objnum_local_to_remote(int local_obj, sbyte *owner);
 void map_objnum_local_to_remote(int local, int remote, int owner);
@@ -313,8 +314,8 @@ int multi_endlevel_poll1(newmenu *menu, d_event *event, void *userdata);
 int multi_endlevel_poll2( newmenu *menu, d_event *event, void *userdata );
 void multi_send_endlevel_packet();
 void multi_leave_game(void);
-void multi_process_data(const ubyte *dat, int len);
-void multi_process_bigdata(const ubyte *buf, unsigned len);
+void multi_process_data(int from, const ubyte *dat, int len);
+void multi_process_bigdata(int from, const ubyte *buf, unsigned len);
 void multi_do_death(int objnum);
 void multi_send_message_dialog(void);
 int multi_delete_extra_objects(void);
@@ -336,6 +337,7 @@ void multi_initiate_save_game();
 void multi_initiate_restore_game();
 void multi_disconnect_player(int pnum);
 void multi_object_to_object_rw(object *obj, object_rw *obj_rw);
+int multi_check_object_rw(object_rw *obj_rw);
 void multi_object_rw_to_object(object_rw *obj_rw, object *obj);
 int get_color_for_player(int id, int missile);
 int get_color_for_team(int team);
@@ -394,6 +396,7 @@ extern int multi_sending_message[MAX_PLAYERS];
 extern int multi_defining_message;
 extern int multi_message_input_sub(int key);
 extern void multi_send_message_start();
+extern int multi_powerup_exists(int);
 extern int multi_powerup_is_4pack(int);
 extern void multi_send_orb_bonus( char pnum );
 extern void multi_send_got_orb( char pnum );
@@ -739,6 +742,9 @@ extern kill_log_event* Kill_log;
 void add_observatory_damage_stat(int player_num, fix shields_delta, fix new_shields, fix old_shields, ubyte killer_type, ubyte killer_id, ubyte damage_type, ubyte source_id);
 
 void reset_observatory_stats();
+
+// Limits the settings received from a host to what this game can handle
+extern void multi_check_netgame (netgame_info *ng);
 
 #define NUM_OBS_MODES 4
 extern const char* Obs_mode_names[NUM_OBS_MODES];

@@ -2590,7 +2590,7 @@ int observer_draw_player_card(int pnum, int color, int x, int y) {
 	y += sh + 3;
 
 	// Score
-	char score[12];
+	char score[16];
 	
 	if ((Game_mode & GM_MULTI_COOP) || (Game_mode & GM_MULTI_ROBOTS)) {
 		int_to_string(Players[pnum].score, score);
@@ -2751,7 +2751,7 @@ int observer_draw_player_card(int pnum, int color, int x, int y) {
 			gr_printf(x + 3, y, "%s", primary);
 
 			// Primary ammo
-			char primary_ammo[7];
+			char primary_ammo[16];
 
 			// List ammo for Vulcan
 			if (Players[pnum].primary_weapon == 1) {
@@ -3664,6 +3664,7 @@ void observer_maybe_show_death_log(int y) {
 		color = get_color_for_player(kle->killed_id, 0);
 		killed_color = BM_XRGB(selected_player_rgb[color].r,selected_player_rgb[color].g,selected_player_rgb[color].b);
 
+		killer[0] = reason[0] = '\0';
 		switch (kle->killer_type) {
 			case OBJ_WALL:
 				// You can die to a blastable wall and to lava which is considered a wall.
@@ -3735,7 +3736,7 @@ void observer_maybe_show_death_log(int y) {
 			gr_get_string_size(killer, &sw, &sh, &aw);
 			x -= sw;
 			gr_set_fontcolor(killer_color, -1);
-			gr_printf(x, y, killer);
+			gr_printf(x, y, "%s", killer);
 			x -= 8;
 		}
 
@@ -3744,7 +3745,7 @@ void observer_maybe_show_death_log(int y) {
 			gr_get_string_size(reason, &sw, &sh, &aw);
 			x -= sw;
 			gr_set_fontcolor(reason_color, -1);
-			gr_printf(x, y, reason);
+			gr_printf(x, y, "%s", reason);
 			x -= 8;
 		}
 
@@ -3776,13 +3777,14 @@ void observer_maybe_show_death_log(int y) {
 			x = grd_curcanv->cv_bitmap.bm_w - 5;
 			gr_get_string_size(damage_for, &sw, &sh, &aw);
 			x -= sw;
-			gr_printf(x, y, damage_for);
+			gr_printf(x, y, "%s", damage_for);
 			y += LINE_SPACING;
 
 			dtt = First_damage_taken_previous_totals[kle->killed_id];
 			int i = 0;
 
 			while (dtt != NULL && i < 3) {
+				killer[0] = reason[0] = '\0';
 				switch (dtt->killer_type) {
 					case OBJ_WALL:
 						if (dtt->damage_type == DAMAGE_LAVA) {
@@ -3841,7 +3843,7 @@ void observer_maybe_show_death_log(int y) {
 				x = grd_curcanv->cv_bitmap.bm_w - 5;
 				gr_get_string_size(damage_for, &sw, &sh, &aw);
 				x -= sw;
-				gr_printf(x, y, damage_for);
+				gr_printf(x, y, "%s", damage_for);
 				y += LINE_SPACING;
 
 				dtt = dtt->next;

@@ -83,9 +83,9 @@ void net_udp_send_obs_quit();
 #endif
 
 #define UPID_P2P_PING	25
-#define UPID_P2P_PING_SIZE	(1 + 4 + 1 + 8 + 1 + 1) // pid, player_from, time sent, force_direct, detected loss %
+#define UPID_P2P_PING_SIZE	(1 + 4 + 1 + 8 + 1 + 1) // pid, token, player_from, secret and time sent, force_direct, detected loss %
 #define UPID_P2P_PONG	26
-#define UPID_P2P_PONG_SIZE	(1 + 4 + 1 + 8 + 1) // pid, player_from, time sent, initiate_connection
+#define UPID_P2P_PONG_SIZE	(1 + 4 + 1 + 8 + 1) // pid, token, player_from, secret and time from the ping, kind
 #define UPID_PROXY    27
 #define UPID_PROXY_HEADER_SIZE (3 + 4)
 #define UPID_REATTEMPT_DIRECT 28
@@ -143,6 +143,9 @@ typedef struct UDP_mdata_info
 	ushort				mbuf_size;
 	ubyte				mbuf[UPID_MDATA_BUF_SIZE];
 } __pack__ UDP_mdata_info;
+
+// Most message data a packet can hold. Its header is the type, token, player and packet number, and a packet bigger than UDP_mdata_info is dropped.
+#define UPID_MDATA_MAX_DATA		((int)sizeof(UDP_mdata_info) - (1 + 4 + 1 + 4))
 
 // structure to store MDATA to maybe resend
 typedef struct UDP_mdata_store

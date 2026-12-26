@@ -202,7 +202,7 @@ void apply_force_damage(object *obj,fix force,object *other_obj)
 			{
 				con_printf(CON_NORMAL, "You took %.1f damage from colliding with a ship, shields now %.1f\n", f2fl(damage), f2fl(Players[Player_num].shields - damage));
 
-				multi_send_damage(damage, Players[Player_num].shields, OBJ_PLAYER, other_obj->id, DAMAGE_COLLISION, NULL);
+				multi_send_damage(damage, Players[Player_num].shields, other_obj->type == OBJ_PLAYER ? OBJ_PLAYER : OBJ_ROBOT, other_obj->type == OBJ_PLAYER ? other_obj->id : 0, DAMAGE_COLLISION, NULL);
 			}
 			#endif
 
@@ -1848,7 +1848,8 @@ void maybe_drop_secondary_weapon_egg(object *playerobj, int weapon_index, int co
 			max_count = count; // Drop 5 smarts/megas! 
 		}
 		for (i=0; i<max_count; i++)
-			call_object_create_egg(playerobj, 1, OBJ_POWERUP, powerup_num);
+			if (call_object_create_egg(playerobj, 1, OBJ_POWERUP, powerup_num) == -1)
+				break;	// no room for more
 	}
 }
 
@@ -2095,7 +2096,13 @@ void drop_player_eggs_remote(object *playerobj, ubyte remote)
 		{
 			int boxes = VulcanAmmoBoxesOnBoard[playerobj->id];
 			while (boxes > 0) {
-				call_object_create_egg(playerobj, 1, OBJ_POWERUP, POW_VULCAN_AMMO);
+				if (call_object_create_egg(playerobj, 1, OBJ_POWERUP, POW_VULCAN_AMMO) == -1) {
+					// no room for more, so there is less ammo in the game from now on
+					con_printf(CON_URGENT, "Lost %i of %i vulcan ammo boxes dropped by %s (%i/%i items dropped, %i/%i objects in use)\n",
+						boxes, VulcanAmmoBoxesOnBoard[playerobj->id], Players[playerobj->id].callsign,
+						Net_create_loc, MAX_NET_CREATE_OBJECTS, num_objects, MAX_OBJECTS);
+					break;
+				}
 				boxes -= 1;
 			}
 		}

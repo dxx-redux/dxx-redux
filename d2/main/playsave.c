@@ -1336,6 +1336,8 @@ int read_netgame_settings_file(const char *filename, netgame_info *ng, int no_na
 
 	PHYSFS_close(file);
 
+	multi_check_netgame(ng);
+
 	return 0;
 }
 

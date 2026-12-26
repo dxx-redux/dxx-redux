@@ -35,6 +35,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "collide.h"
 #include "dxxerror.h"
 #include "fireball.h"
+#include "hostage.h"
 #include "newmenu.h"
 #include "console.h"
 #include "wall.h"
@@ -647,6 +648,59 @@ void ClipRank (ubyte *rank)
 		*rank = 0;
 }
 
+// Copy up to len characters of text from a packet to dest, which must have room
+// for one more. The sender may have left out the final zero, or put in codes that
+// change the color or spacing of the text after it.
+void multi_copy_text (char *dest, const void *src, int len)
+{
+	int i;
+
+	memcpy(dest, src, len);
+	dest[len] = 0;
+	for (i = 0; dest[i]; i++)
+		if ((ubyte)dest[i] < ' ' && dest[i] != '\t')
+			dest[i] = ' ';
+}
+
+// The host or a preset file can set these to anything. Keep the ones used as
+// an index or a divisor within their limits.
+void multi_check_netgame (netgame_info *ng)
+{
+	int i;
+
+	for (i = 0; i < MAX_PLAYERS+4; i++)
+	{
+		ClipRank (&ng->players[i].rank);
+		if (ng->players[i].color > 7)
+			ng->players[i].color = i % MAX_PLAYERS;
+		if (ng->players[i].missilecolor > 7)
+			ng->players[i].missilecolor = ng->players[i].color;
+	}
+
+	for (i = 0; i < MAX_PLAYERS; i++)
+		if (ng->locations[i] < 0 || ng->locations[i] >= MAX_PLAYERS)
+			ng->locations[i] = i;
+
+	for (i = 0; i < 2; i++)
+		if (ng->team_color[i] > 8)
+			ng->team_color[i] = 8;	// default color
+
+	if (ng->difficulty >= NDL)
+		ng->difficulty = NDL-1;
+	if (ng->numplayers > MAX_PLAYERS)
+		ng->numplayers = MAX_PLAYERS;
+	if (ng->max_numplayers > MAX_PLAYERS)
+		ng->max_numplayers = MAX_PLAYERS;
+	if (ng->max_numobservers > MAX_OBSERVERS)
+		ng->max_numobservers = MAX_OBSERVERS;
+	if (ng->PacketsPerSec < 1)
+		ng->PacketsPerSec = 20;
+	if (ng->HomingUpdateRate < 1)
+		ng->HomingUpdateRate = 25;
+	if (ng->GaussAmmoStyle > GAUSS_STYLE_STEADY_RESPAWNING)
+		ng->GaussAmmoStyle = GAUSS_STYLE_STEADY_RECHARGING;
+}
+
 //
 //  Functions that replace what used to be macros
 //
@@ -657,6 +711,9 @@ int objnum_remote_to_local(int remote_objnum, int owner)
 
 	int result;
 
+	if ((remote_objnum < 0) || (remote_objnum >= MAX_OBJECTS))
+		return(-1);
+
 	if ((owner >= N_players) || (owner < -1)) {
 		Int3(); // Illegal!
 		return(remote_objnum);
@@ -664,9 +721,6 @@ int objnum_remote_to_local(int remote_objnum, int owner)
 
 	if (owner == -1)
 		return(remote_objnum);
-
-	if ((remote_objnum < 0) || (remote_objnum >= MAX_OBJECTS))
-		return(-1);
 
 	result = remote_to_local[owner][remote_objnum];
 
@@ -715,12 +769,17 @@ map_objnum_local_to_remote(int local_objnum, int remote_objnum, int owner)
 {
 	// Add a mapping from a network remote object number to a local one
 
-	Assert(local_objnum > -1);
-	Assert(local_objnum < MAX_OBJECTS);
-	Assert(remote_objnum > -1);
-	Assert(remote_objnum < MAX_OBJECTS);
-	Assert(owner > -1);
 	Assert(owner != Player_num);
+
+	// These can be wrong if they come from another player
+	if ((remote_objnum < 0) || (remote_objnum >= MAX_OBJECTS) || (owner < 0) || (owner >= MAX_PLAYERS))
+		return;
+
+	if ((local_objnum < 0) || (local_objnum >= MAX_OBJECTS))
+	{
+		remote_to_local[owner][remote_objnum] = -1; // There was no room for the object
+		return;
+	}
 
 	object_owner[local_objnum] = owner;
 
@@ -1994,9 +2053,9 @@ void multi_send_message_end()
 			for (int i = 0; i < Netgame.max_numobservers; i++) {
 				if (Netgame.observers[i].connected == 1) {
 					net_udp_dump_player(Netgame.observers[i].protocol.udp.addr, 0, DUMP_KICKED);
+					memset(&Netgame.observers[i], 0, sizeof(netplayer_info));
 				}
 			}
-			Netgame.numobservers = 0; 
 			HUD_init_message(HM_MULTI, "All observers disconnected.");
 			multi_send_obs_update(1, 0);
 		}
@@ -2146,6 +2205,13 @@ multi_do_fire(const ubyte *buf)
 	weapon = (int)buf[2];
 	flags = buf[4];
 	Network_laser_track = GET_INTEL_SHORT(buf + 6);
+	if (Network_laser_track < 0 || Network_laser_track > Highest_object_index)
+		Network_laser_track = -1;
+
+	// No such laser level or weapon
+	if (buf[3] > MAX_SUPER_LASER_LEVEL || (weapon >= MAX_PRIMARY_WEAPONS && weapon < MISSILE_ADJUST) ||
+		(weapon >= MISSILE_ADJUST + MAX_SECONDARY_WEAPONS && weapon != FLARE_ADJUST))
+		return;
 
 	/* CED sniperpackets */
 	vms_vector shot_orientation;
@@ -2165,7 +2231,9 @@ multi_do_fire(const ubyte *buf)
 		int weapon_id,weapon_gun;
 
 		weapon_id = Secondary_weapon_to_weapon_info[weapon-MISSILE_ADJUST];
-		weapon_gun = Secondary_weapon_to_gun_num[weapon-MISSILE_ADJUST] + (flags & 1);
+		weapon_gun = Secondary_weapon_to_gun_num[weapon-MISSILE_ADJUST];
+		if (weapon_gun == 4)
+			weapon_gun += (flags & 1);
 
 		if (weapon-MISSILE_ADJUST==GUIDED_INDEX)
 		{
@@ -2198,7 +2266,11 @@ multi_do_fire(const ubyte *buf)
 
 void multi_do_message(const ubyte* cbuf)
 {
-	const char *buf = (const char *)cbuf;
+	char text[MAX_MESSAGE_LEN+3];
+	const char *buf = text;
+
+	memcpy(text, cbuf, 2);
+	multi_copy_text(text+2, cbuf+2, MAX_MESSAGE_LEN);
 
 	if (is_observer() && !PlayerCfg.ObsPlayerChat[get_observer_game_mode()]) {
 		multi_sending_message[(int)buf[1]] = 0;
@@ -2282,9 +2354,10 @@ void multi_do_obs_message(const ubyte* cbuf)
 		return;
 	}
 
-	const char* buf = (const char*)cbuf;
+	char text[CALLSIGN_LEN+2+MAX_MESSAGE_LEN+1];	// "name: message"
 
-	HUD_init_message(HM_MULTI, "%c%c%s", CC_COLOR, BM_XRGB(8, 8, 32), buf + 2);
+	multi_copy_text(text, cbuf+2, sizeof(text)-1);
+	HUD_init_message(HM_MULTI, "%c%c%s", CC_COLOR, BM_XRGB(8, 8, 32), text);
 }
 
 void
@@ -2317,8 +2390,7 @@ multi_do_reappear(const ubyte *buf)
 
 	objnum = GET_INTEL_SHORT(buf + 2);
 
-	Assert(objnum >= 0);
-	if (pnum != Objects[objnum].id)
+	if (objnum < 0 || objnum > Highest_object_index || pnum != Objects[objnum].id)
 		return;
 
 	if (PKilledFlags[pnum]<=0) // player was not reported dead, so do not accept this packet
@@ -2342,7 +2414,7 @@ multi_do_player_explode(const ubyte *buf)
 	int count;
 	int pnum;
 	int i;
-	char remote_created;
+	int remote_created;
 
 	pnum = buf[1];
 
@@ -2400,6 +2472,8 @@ multi_do_player_explode(const ubyte *buf)
 	//      objp->pos = *(vms_vector *)(buf+28);                // 12 bytes
 
 	remote_created = buf[count++]; // How many did the other guy create?
+	if (remote_created > MAX_NET_CREATE_OBJECTS)
+		remote_created = MAX_NET_CREATE_OBJECTS;
 
 	Net_create_loc = 0;
 
@@ -2532,7 +2606,7 @@ void multi_do_controlcen_destroy(const ubyte *buf)
 
 	if (Control_center_destroyed != 1)
 	{
-		if ((who < N_players) && (who != Player_num)) {
+		if ((who >= 0) && (who < N_players) && (who != Player_num)) {
 			HUD_init_message(HM_MULTI, "%s %s", Players[who].callsign, TXT_HAS_DEST_CONTROL);
 		}
 		else if (who == Player_num)
@@ -2540,7 +2614,7 @@ void multi_do_controlcen_destroy(const ubyte *buf)
 		else
 			HUD_init_message_literal(HM_MULTI, TXT_CONTROL_DESTROYED);
 
-		if (objnum != -1)
+		if (objnum >= 0 && objnum <= Highest_object_index && Objects[objnum].type == OBJ_CNTRLCEN)
 			net_destroy_controlcen(Objects+objnum);
 		else
 			net_destroy_controlcen(NULL);
@@ -2885,6 +2959,8 @@ multi_do_door_open(const ubyte *buf)
 		}
 		return;
 	}
+	else if (w->type != WALL_DOOR)
+		return;
 	else if (w->state != WALL_DOOR_OPENING)
 	{
 		wall_open_door(seg, side);
@@ -2910,7 +2986,7 @@ void
 multi_do_controlcen_fire(const ubyte *buf)
 {
 	vms_vector to_target;
-	char gun_num;
+	ubyte gun_num;
 	short objnum;
 	int count = 1;
 
@@ -2922,6 +2998,9 @@ multi_do_controlcen_fire(const ubyte *buf)
 #endif
 	gun_num = buf[count];                       count += 1;
 	objnum = GET_INTEL_SHORT(buf + count);      count += 2;
+
+	if (objnum < 0 || objnum > Highest_object_index || Objects[objnum].type != OBJ_CNTRLCEN || gun_num >= MAX_CONTROLCEN_GUNS)
+		return;
 
 	Laser_create_new_easy(&to_target, &Objects[objnum].ctype.reactor_info.gun_pos[(int)gun_num], objnum, CONTROLCEN_WEAPON_NUM, 1);
 }
@@ -2935,7 +3014,7 @@ multi_do_create_powerup(const ubyte *buf)
 	char pnum;
 	int count = 1;
 	vms_vector new_pos;
-	char powerup_type;
+	ubyte powerup_type;
 
 	if (Endlevel_sequence || Control_center_destroyed)
 		return;
@@ -2945,7 +3024,7 @@ multi_do_create_powerup(const ubyte *buf)
 	segnum = GET_INTEL_SHORT(buf + count); count += 2;
 	objnum = GET_INTEL_SHORT(buf + count); count += 2;
 
-	if ((segnum < 0) || (segnum > Highest_segment_index)) {
+	if ((segnum < 0) || (segnum > Highest_segment_index) || !multi_powerup_exists(powerup_type)) {
 		Int3();
 		return;
 	}
@@ -3000,7 +3079,7 @@ multi_do_play_sound(const ubyte *buf)
 	int sound_num = (int)(buf[2]);
 	fix volume = (int)(buf[3]) << 12;
 
-	if (!Players[pnum].connected)
+	if (!Players[pnum].connected || sound_num >= MAX_SOUNDS)
 		return;
 
 	Assert(Players[pnum].objnum >= 0);
@@ -3054,7 +3133,6 @@ multi_do_trigger(const ubyte *buf)
 
 void multi_do_drop_marker (const ubyte *buf)
 {
-	int i;
 	int pnum=(int)(buf[1]);
 	int mesnum=(int)(buf[2]);
 	vms_vector position;
@@ -3062,12 +3140,14 @@ void multi_do_drop_marker (const ubyte *buf)
 	if (pnum==Player_num)  // my marker? don't set it down cuz it might screw up the orientation
 		return;
 
+	if ((pnum*2)+mesnum >= NUM_MARKERS)
+		return;
+
 	position.x = GET_INTEL_INT(buf + 3);
 	position.y = GET_INTEL_INT(buf + 7);
 	position.z = GET_INTEL_INT(buf + 11);
 
-	for (i=0;i<40;i++)
-		MarkerMessage[(pnum*2)+mesnum][i]=buf[15+i];
+	multi_copy_text(MarkerMessage[(pnum*2)+mesnum], buf + 15, MARKER_MESSAGE_LEN - 1);
 
 	MarkerPoint[(pnum*2)+mesnum]=position;
 
@@ -3089,7 +3169,7 @@ void multi_do_hostage_door_status(const ubyte *buf)
 	wallnum = GET_INTEL_SHORT(buf + count);     count += 2;
 	hps = GET_INTEL_INT(buf + count);           count += 4;
 
-	if ((wallnum < 0) || (wallnum > Num_walls) || (hps < 0) || (Walls[wallnum].type != WALL_BLASTABLE))
+	if ((wallnum < 0) || (wallnum >= Num_walls) || (hps < 0) || (Walls[wallnum].type != WALL_BLASTABLE))
 	{
 		Int3(); // Non-terminal, see Rob
 		return;
@@ -3254,7 +3334,7 @@ void multi_reset_object_texture (object *objp)
 }
 
 void
-multi_process_bigdata(const ubyte *buf, unsigned len)
+multi_process_bigdata(int from, const ubyte *buf, unsigned len)
 {
 	// Takes a bunch of messages, check them for validity,
 	// and pass them to multi_process_data.
@@ -3279,7 +3359,7 @@ multi_process_bigdata(const ubyte *buf, unsigned len)
 			return;
 		}
 
-		multi_process_data(&buf[bytes_processed], sub_len);
+		multi_process_data(from, &buf[bytes_processed], sub_len);
 		bytes_processed += sub_len;
 	}
 }
@@ -4997,6 +5077,9 @@ void multi_do_drop_weapon (const ubyte *buf)
 	ammo = GET_INTEL_SHORT(buf + 6);
 	seed = GET_INTEL_INT(buf + 8);
 
+	if (!multi_powerup_exists(powerup_id))
+		return;
+
 	objp = &Objects[Players[pnum].objnum];
 
 	objnum = spit_powerup(objp, powerup_id, seed);
@@ -5056,6 +5139,9 @@ void multi_do_guided (const ubyte *buf)
 	shortpos sp;
 #endif
 
+	if (pnum == Player_num)
+		return;
+
 	if (Guided_missile[(int)pnum]==NULL)
 	{
 		if (++fun>=50)
@@ -5076,9 +5162,13 @@ void multi_do_guided (const ubyte *buf)
 	}
 
 
-	if (Guided_missile[(int)pnum]-Objects<0 || Guided_missile[(int)pnum]-Objects > Highest_object_index)
+	// The missile can be gone without us noticing, for example with the last level
+	if (Guided_missile[(int)pnum]-Objects > Highest_object_index ||
+		Guided_missile[(int)pnum]->type != OBJ_WEAPON || Guided_missile[(int)pnum]->id != GUIDEDMISS_ID ||
+		Guided_missile[(int)pnum]->ctype.laser_info.parent_type != OBJ_PLAYER ||
+		Guided_missile[(int)pnum]->ctype.laser_info.parent_num != Players[(int)pnum].objnum)
 	{
-		Int3();  // Get Jason immediately!
+		Guided_missile[(int)pnum] = NULL;
 		return;
 	}
 
@@ -5116,7 +5206,7 @@ void multi_do_stolen_items (const ubyte *buf)
 
 	for (i=0;i<MAX_STOLEN_ITEMS;i++)
 	{
-		Stolen_items[i]=buf[i+1];
+		Stolen_items[i] = multi_powerup_exists(buf[i+1]) ? buf[i+1] : 255;
 	}
 }
 
@@ -5163,7 +5253,40 @@ void multi_do_wall_status (const ubyte *buf)
 	flag=buf[4];
 	state=buf[5];
 
-	Assert (wallnum>=0);
+	if (wallnum < 0 || wallnum >= Num_walls || type > WALL_CLOAKED || state > WALL_DOOR_DECLOAKING)
+		return;
+
+	// Only walls that came with the level as a door or blastable wall have the animation for it
+	if ((type == WALL_DOOR || type == WALL_BLASTABLE) && Walls[wallnum].type != type)
+		return;
+
+	// We saw this one start, so it gets there by itself.  It could have been unlocked before, though
+	if (wall_is_moving(wallnum))
+	{
+		if (type == WALL_DOOR)
+			Walls[wallnum].flags = (flag & ~WALL_DOOR_OPENED) | (Walls[wallnum].flags & WALL_DOOR_OPENED);
+		return;
+	}
+
+	// The others that were moving when we joined aren't in our lists, so skip to the end.
+	// A trigger for walls can cloak a door, too
+	if (type == WALL_DOOR && state != WALL_DOOR_CLOAKING && state != WALL_DOOR_DECLOAKING)
+	{
+		if (state != WALL_DOOR_OPEN && state != WALL_DOOR_CLOSED)
+		{
+			state = WALL_DOOR_CLOSED;
+			flag &= ~WALL_DOOR_OPENED;
+		}
+	}
+	else
+	{
+		if (state == WALL_DOOR_CLOAKING)
+			type = WALL_OPEN;
+		else if (state == WALL_DOOR_DECLOAKING)
+			type = WALL_CLOSED;
+		state = WALL_DOOR_CLOSED;
+	}
+
 	Walls[wallnum].type=type;
 	Walls[wallnum].flags=flag;
 	//Assert(state <= 4);
@@ -5336,15 +5459,20 @@ void multi_send_light_specific (int pnum,int segnum,ubyte val)
 void multi_do_light (const ubyte *buf)
 {
 	int i, seg;
+	short tmap_num2;
 	ubyte sides=*(char *)(buf+5);
 
 	seg = GET_INTEL_INT(buf + 1);
+	if (seg < 0 || seg > Highest_segment_index)
+		return;
+
 	for (i=0;i<6;i++)
 	{
-		if ((sides & (1<<i)))
+		tmap_num2 = GET_INTEL_SHORT(buf + (6 + (2 * i)));
+		if ((sides & (1<<i)) && (tmap_num2 & 0x3FFF) < NumTextures)
 		{
 			subtract_light (seg,i);
-			Segments[seg].sides[i].tmap_num2 = GET_INTEL_SHORT(buf + (6 + (2 * i)));
+			Segments[seg].sides[i].tmap_num2 = tmap_num2;
 		}
 	}
 }
@@ -5406,53 +5534,6 @@ void multi_do_powcap_update (const ubyte *buf)
 			MaxPowerupsAllowed[i]=buf[i+1];
 }
 
-extern active_door ActiveDoors[];
-extern int Num_open_doors;          // Number of open doors
-
-
-#if 0 // never used...
-void multi_send_active_door (int i)
-{
-	int count;
-
-	multibuf[0]=MULTI_ACTIVE_DOOR;
-	multibuf[1]=i;
-	multibuf[2]=Num_open_doors;
-	count = 3;
-#ifndef WORDS_BIGENDIAN
-	memcpy ((char *)(&multibuf[3]),&ActiveDoors[(int)i],sizeof(struct active_door));
-	count += sizeof(active_door);
-#else
-	PUT_INTEL_INT(multibuf + count, ActiveDoors[i].n_parts);                 count += 4;
-	PUT_INTEL_SHORT(multibuf + count, ActiveDoors[i].front_wallnum[0]);    count += 2;
-	PUT_INTEL_SHORT(multibuf + count, ActiveDoors[i].front_wallnum[1]);    count += 2;
-	PUT_INTEL_SHORT(multibuf + count, ActiveDoors[i].back_wallnum[0]);     count += 2;
-	PUT_INTEL_SHORT(multibuf + count, ActiveDoors[i].back_wallnum[1]);     count += 2;
-	PUT_INTEL_INT(multibuf + count, ActiveDoors[i].time);                    count += 4;
-#endif
-	multi_send_data (multibuf,count,2);
-}
-#endif // 0 (never used)
-
-void multi_do_active_door (const ubyte *buf)
-{
-	char i = multibuf[1];
-	Num_open_doors = buf[2];
-
-	memcpy(&ActiveDoors[(int)i], buf+3, sizeof(struct active_door));
-#ifdef WORDS_BIGENDIAN
-	{
-		active_door *ad = &ActiveDoors[(int)i];
-		ad->n_parts = INTEL_INT(ad->n_parts);
-		ad->front_wallnum[0] = INTEL_SHORT(ad->front_wallnum[0]);
-		ad->front_wallnum[1] = INTEL_SHORT(ad->front_wallnum[1]);
-		ad->back_wallnum[0] = INTEL_SHORT(ad->back_wallnum[0]);
-		ad->back_wallnum[1] = INTEL_SHORT(ad->back_wallnum[1]);
-		ad->time = INTEL_INT(ad->time);
-	}
-#endif //WORDS_BIGENDIAN
-}
-
 void multi_send_sound_function (char whichfunc, char sound)
 {
 	if (is_observer()) { return; }
@@ -5489,7 +5570,7 @@ void multi_do_sound_function (const ubyte *buf)
 
 	if (whichfunc==0)
 		digi_kill_sound_linked_to_object (Players[(int)pnum].objnum);
-	else if (whichfunc==3)
+	else if (whichfunc==3 && sound < MAX_SOUNDS)
 		digi_link_sound_to_object3( sound, Players[(int)pnum].objnum, 1,F1_0, i2f(256), AFTERBURNER_LOOP_START, AFTERBURNER_LOOP_END);
 }
 
@@ -5810,6 +5891,9 @@ void multi_do_drop_flag (const ubyte *buf)
 	ammo = GET_INTEL_SHORT(buf + 6);
 	seed = GET_INTEL_INT(buf + 8);
 
+	if (!multi_powerup_exists(powerup_id))
+		return;
+
 	objp = &Objects[Players[pnum].objnum];
 
 	objnum = spit_powerup(objp, powerup_id, seed);
@@ -5829,6 +5913,17 @@ void multi_do_drop_flag (const ubyte *buf)
 
 #define POWERUPADJUSTS 5
 int PowerupAdjustMapping[]={11,19,39,41,44};
+
+static int multi_vclip_exists (int num)
+{
+	return num >= 0 && num < VCLIP_MAXNUM && Vclip[num].num_frames > 0;
+}
+
+// Does the game have a powerup with this number?
+int multi_powerup_exists (int id)
+{
+	return id >= 0 && id < N_powerup_types && multi_vclip_exists(Powerup_info[id].vclip_num);
+}
 
 int multi_powerup_is_4pack (int id)
 {
@@ -5942,7 +6037,8 @@ void multi_send_trigger_specific (char pnum,char trig)
 }
 void multi_do_start_trigger (const ubyte *buf)
 {
-	Triggers[(int)buf[1]].flags |=TF_DISABLED;
+	if (buf[1] < Num_triggers)
+		Triggers[(int)buf[1]].flags |=TF_DISABLED;
 }
 
 void multi_add_lifetime_kills ()
@@ -6008,8 +6104,10 @@ void multi_send_ranking ()
 void multi_do_ranking (const ubyte *buf)
 {
 	char rankstr[20];
-	char pnum=buf[1];
-	char rank=buf[2];
+	ubyte pnum=buf[1];
+	ubyte rank=buf[2];
+
+	ClipRank (&rank);
 
 	if (Netgame.players[(int)pnum].rank<rank)
 		strcpy (rankstr,"promoted");
@@ -6171,8 +6269,15 @@ void multi_do_damage( const ubyte *buf )
 			Players[buf[1]].shields_time_hours = Players[Player_num].hours_total;
 		}
 
+		// Older versions send the type of a robot that a ship ran into as the number of a player
+		ubyte killer_type = buf[10], killer_id = buf[11];
+		if (killer_type == OBJ_PLAYER && killer_id >= MAX_PLAYERS) {
+			killer_type = OBJ_ROBOT;
+			killer_id = 0;
+		}
+
 		if (shields_delta != 0) {
-			add_observatory_damage_stat(buf[1], shields_delta, new_shields, old_shields, buf[10], buf[11], buf[12], buf[13]);
+			add_observatory_damage_stat(buf[1], shields_delta, new_shields, old_shields, killer_type, killer_id, buf[12], buf[13]);
 		}
 	}
 }
@@ -6271,6 +6376,10 @@ void multi_do_ship_status( const ubyte *buf )
 {
 	if (is_observer())
 	{
+		// The display looks these up in tables
+		if (buf[2] > MAX_SUPER_LASER_LEVEL || buf[8] >= MAX_PRIMARY_WEAPONS || buf[30] >= MAX_SECONDARY_WEAPONS)
+			return;
+
 		Players[buf[1]].laser_level = buf[2];
 		Players[buf[1]].flags = GET_INTEL_SHORT(buf + 3);
 		Players[buf[1]].primary_ammo[1] = GET_INTEL_SHORT(buf + 5);
@@ -6377,6 +6486,12 @@ void multi_new_bounty_target( int pnum )
 void multi_send_obs_update(ubyte event, ubyte event_data) {
 	if(! multi_i_am_master()) { return; }
 
+	// Always count them, so that the number can't get out of step with the list
+	Netgame.numobservers = 0;
+	for (int i = 0; i < Netgame.max_numobservers; i++)
+		if (Netgame.observers[i].connected)
+			Netgame.numobservers++;
+
 	multibuf[0] = MULTI_OBS_UPDATE; 
 	multibuf[1] = event;
 	multibuf[2] = event_data;
@@ -6402,12 +6517,12 @@ void multi_send_obs_update(ubyte event, ubyte event_data) {
 void multi_do_obs_update(const ubyte *buf) {
 	if(multi_i_am_master()) { return; }
 
-	Netgame.numobservers = buf[3];
+	Netgame.numobservers = min(buf[3], MAX_OBSERVERS);
 	if(Netgame.max_numobservers < Netgame.numobservers) {
 		Netgame.max_numobservers = Netgame.numobservers;
 	}
 	for(int i = 0; i < Netgame.max_numobservers; i++) {
-		memcpy(&Netgame.observers[i].callsign, &buf[4+i*8], 8); 
+		multi_copy_text(Netgame.observers[i].callsign, &buf[4+i*8], 8);
 	}
 
 	// Someone joined
@@ -6431,6 +6546,7 @@ void multi_do_save_game(const ubyte *buf)
 	slot = *(ubyte *)(buf+count);			count += 1;
 	id = GET_INTEL_INT(buf+count);			count += 4;
 	memcpy( desc, &buf[count], 20 );		count += 20;
+	desc[20] = 0;
 
 	multi_save_game( slot, id, desc );
 }
@@ -6916,8 +7032,87 @@ void save_hoard_data(void)
 }
 #endif
 
+// Check the player numbers in a message. Most messages have the number of the player who sent them, and some can only
+// come from the host. The host also sends some for others, to tell a new player what they missed.
+static int multi_check_players(int from, const ubyte *buf)
+{
+	int from_host = from == multi_who_is_master();
+
+	switch (buf[0])
+	{
+		case MULTI_POSITION:
+		case MULTI_REAPPEAR:
+		case MULTI_FIRE:
+		case MULTI_KILL:
+		case MULTI_KILL_CLIENT:
+		case MULTI_PLAYER_DROP:
+		case MULTI_PLAYER_EXPLODE:
+		case MULTI_MESSAGE:
+		case MULTI_QUIT:
+		case MULTI_ENDLEVEL_START:
+		case MULTI_CLOAK:
+		case MULTI_DECLOAK:
+		case MULTI_INVULN:
+		case MULTI_CREATE_EXPLOSION:
+		case MULTI_CREATE_POWERUP:
+		case MULTI_PLAY_SOUND:
+		case MULTI_SCORE:
+		case MULTI_TRIGGER:
+		case MULTI_ROBOT_CLAIM:
+		case MULTI_ROBOT_POSITION:
+		case MULTI_ROBOT_RELEASE:
+		case MULTI_CREATE_ROBOT:
+		case MULTI_BOSS_ACTIONS:
+		case MULTI_CREATE_ROBOT_POWERUPS:
+		case MULTI_TYPING_STATE:
+		case MULTI_RANK:
+		case MULTI_REPAIR:
+		case MULTI_DAMAGE:
+		case MULTI_SHIP_STATUS:
+		case MULTI_SOUND_FUNCTION:
+		case MULTI_MARKER:
+		case MULTI_GUIDED:
+		case MULTI_FLAGS:
+		case MULTI_DROP_BLOB:
+		case MULTI_CAPTURE_BONUS:
+		case MULTI_ORB_BONUS:
+		case MULTI_GOT_FLAG:
+		case MULTI_GOT_ORB:
+		case MULTI_ROBOT_FIRE:
+		case MULTI_ROBOT_EXPLODE:
+		case MULTI_CREATE_EXPLOSION2:
+		case MULTI_OBS_MESSAGE:
+		case MULTI_FINISH_GAME:
+			return buf[1] == from || (from_host && buf[1] < MAX_PLAYERS);
+		case MULTI_DROP_WEAPON:
+		case MULTI_DROP_FLAG:
+			return GET_INTEL_SHORT(buf + 2) == from;
+		case MULTI_PLAY_BY_PLAY:
+			return buf[2] < MAX_PLAYERS && buf[3] == from;
+		case MULTI_DO_BOUNTY:
+			return from_host && buf[1] < MAX_PLAYERS;
+		case MULTI_KILL_HOST:
+			return from_host && buf[1] < MAX_PLAYERS && buf[6] < MAX_PLAYERS;
+		case MULTI_GMODE_UPDATE:
+			return from_host && buf[2] < MAX_PLAYERS;
+		case MULTI_HEARTBEAT:
+		case MULTI_KILLGOALS:
+		case MULTI_HOSTAGE_DOOR:
+		case MULTI_SAVE_GAME:
+		case MULTI_RESTORE_GAME:
+		case MULTI_RESPAWN_ROBOT:
+		case MULTI_OBS_UPDATE:
+		case MULTI_WALL_STATUS:
+		case MULTI_LIGHT:
+		case MULTI_START_TRIGGER:
+			return from_host;
+	}
+
+	return 1;
+}
+
 void
-multi_process_data(const ubyte *buf, int len)
+multi_process_data(int from, const ubyte *buf, int len)
 {
 	// Take an entire message (that has already been checked for validity,
 	// if necessary) and act on it.
@@ -6930,6 +7125,12 @@ multi_process_data(const ubyte *buf, int len)
 	if (type >= sizeof(message_length) / sizeof(message_length[0]))
 	{
 		Int3();
+		return;
+	}
+
+	if (!multi_check_players(from, buf))
+	{
+		con_printf(CON_DEBUG, "multi_process_data: Message type %d can't come from player %d!\n", type, from);
 		return;
 	}
 
@@ -7042,8 +7243,6 @@ multi_process_data(const ubyte *buf, int len)
 			if (!Endlevel_sequence) multi_do_flags(buf); break;
 		case MULTI_DROP_BLOB:
 			if (!Endlevel_sequence) multi_do_drop_blob(buf); break;
-		case MULTI_ACTIVE_DOOR:
-			if (!Endlevel_sequence) multi_do_active_door(buf); break;
 		case MULTI_BOSS_ACTIONS:
 			if (!Endlevel_sequence) multi_do_boss_actions(buf); break;
 		case MULTI_CREATE_ROBOT_POWERUPS:
@@ -7241,6 +7440,150 @@ void multi_object_to_object_rw(object *obj, object_rw *obj_rw)
 	}
 }
 
+static int multi_model_exists (int num)
+{
+	return num >= 0 && num < N_polygon_models && Polygon_models[num].model_data;
+}
+
+// Check an object that the host sends while we join, before we use it. Returns 0 if it can't be right.
+// Numbers that only matter later, and that a level can have wrong too, are set to something that works.
+int multi_check_object_rw(object_rw *obj_rw)
+{
+	if (obj_rw->segnum < 0 || obj_rw->segnum > Highest_segment_index)
+		return 0;
+
+	// The host only sends these types, see net_udp_send_objects
+	switch (obj_rw->type)
+	{
+		case OBJ_ROBOT:
+			// We can't finish its morph, so show the complete robot
+			if (obj_rw->control_type == CT_MORPH)
+			{
+				obj_rw->control_type = CT_AI;
+				vm_vec_zero(&obj_rw->mtype.phys_info.rotvel);
+			}
+			if (obj_rw->render_type == RT_MORPH)
+				obj_rw->render_type = RT_POLYOBJ;
+
+			// A level can have invisible robots
+			if (obj_rw->id >= N_robot_types || (obj_rw->render_type != RT_POLYOBJ && obj_rw->render_type != RT_NONE) ||
+				(obj_rw->control_type != CT_AI && obj_rw->control_type != CT_NONE) ||
+				!multi_model_exists(Robot_info[obj_rw->id].model_num))
+				return 0;
+
+			if (obj_rw->contains_type == OBJ_POWERUP ? !multi_powerup_exists(obj_rw->contains_id) :
+				(obj_rw->contains_type != OBJ_ROBOT || obj_rw->contains_id < 0 || obj_rw->contains_id >= N_robot_types))
+				obj_rw->contains_count = 0;
+
+			if (obj_rw->control_type == CT_AI)
+			{
+				if (obj_rw->ctype.ai_info.CURRENT_GUN < 0 || obj_rw->ctype.ai_info.CURRENT_GUN >= MAX_GUNS)
+					obj_rw->ctype.ai_info.CURRENT_GUN = 0;
+				if (obj_rw->ctype.ai_info.hide_segment < 0 || obj_rw->ctype.ai_info.hide_segment > Highest_segment_index)
+					obj_rw->ctype.ai_info.hide_segment = obj_rw->segnum;
+
+				// The host doesn't send the path itself
+				obj_rw->ctype.ai_info.hide_index = -1;
+				obj_rw->ctype.ai_info.path_length = 0;
+				obj_rw->ctype.ai_info.cur_path_index = 0;
+			}
+			break;
+
+		case OBJ_POWERUP:
+			if (obj_rw->id >= N_powerup_types || obj_rw->render_type != RT_POWERUP ||
+				(obj_rw->control_type != CT_POWERUP && obj_rw->control_type != CT_NONE))
+				return 0;
+			if (!multi_vclip_exists(obj_rw->rtype.vclip_info.vclip_num)) // It can be wrong in the level
+				obj_rw->rtype.vclip_info.vclip_num = Powerup_info[obj_rw->id].vclip_num;
+			break;
+
+		case OBJ_HOSTAGE:
+			if (obj_rw->render_type != RT_HOSTAGE ||
+				(obj_rw->control_type != CT_POWERUP && obj_rw->control_type != CT_NONE))
+				return 0;
+			if (!multi_vclip_exists(obj_rw->rtype.vclip_info.vclip_num))
+				obj_rw->rtype.vclip_info.vclip_num = Hostage_vclip_num[0];
+			break;
+
+		case OBJ_CNTRLCEN:
+			if (obj_rw->render_type != RT_POLYOBJ ||
+				(obj_rw->control_type != CT_CNTRLCEN && obj_rw->control_type != CT_NONE))
+				return 0;
+			break;
+
+		case OBJ_WEAPON: // A mine that came with the level
+			if (obj_rw->id != PMINE_ID || obj_rw->render_type != RT_POLYOBJ ||
+				(obj_rw->control_type != CT_WEAPON && obj_rw->control_type != CT_NONE))
+				return 0;
+
+			if (obj_rw->ctype.laser_info.parent_num < 0 || obj_rw->ctype.laser_info.parent_num >= MAX_OBJECTS)
+				obj_rw->ctype.laser_info.parent_num = 0;
+			obj_rw->ctype.laser_info.last_hitobj = -1;
+			obj_rw->ctype.laser_info.track_goal = -1;
+			break;
+
+		case OBJ_PLAYER:
+			if (obj_rw->id >= MAX_PLAYERS)
+				return 0;
+			// fall through
+		case OBJ_GHOST: // A player who isn't here, or a reactor that's gone
+			if (obj_rw->render_type != RT_POLYOBJ && obj_rw->render_type != RT_NONE)
+				return 0;
+
+			switch (obj_rw->control_type)
+			{
+				case CT_NONE:
+				case CT_FLYING:
+				case CT_SLEW:
+				case CT_REMOTE:
+					break;
+				case CT_CNTRLCEN:
+					if (obj_rw->type == OBJ_GHOST)
+						break;
+					// fall through
+				default:
+					return 0;
+			}
+
+			// Their objects always stay
+			obj_rw->flags &= ~OF_SHOULD_BE_DEAD;
+			obj_rw->lifeleft = IMMORTAL_TIME;
+			break;
+
+		default:
+			return 0;
+	}
+
+	obj_rw->flags &= ~OF_ATTACHED; // Only for fireballs
+
+	if (obj_rw->render_type == RT_POLYOBJ)
+	{
+		polyobj_info *pobj = &obj_rw->rtype.pobj_info;
+		polymodel *pm;
+
+		if (!multi_model_exists(pobj->model_num))
+			return 0;
+		pm = &Polygon_models[pobj->model_num];
+
+		pobj->subobj_flags &= (1 << pm->n_models) - 1;
+		if (pobj->tmap_override < -1 || pobj->tmap_override >= MAX_TEXTURES || pm->n_textures > 12) // See draw_polygon_object
+			pobj->tmap_override = -1;
+		if (pobj->alt_textures < 0 || pobj->alt_textures > MAX_PLAYERS || pm->n_textures > N_PLAYER_SHIP_TEXTURES)
+			pobj->alt_textures = 0;
+	}
+	else if (obj_rw->render_type != RT_NONE)
+	{
+		struct vclip_info *vci = &obj_rw->rtype.vclip_info;
+
+		if (!multi_vclip_exists(vci->vclip_num))
+			return 0;
+		if (vci->framenum < 0 || vci->framenum >= Vclip[vci->vclip_num].num_frames)
+			vci->framenum = 0;
+	}
+
+	return 1;
+}
+
 // turn object_rw to object after receiving
 void multi_object_rw_to_object(object_rw *obj_rw, object *obj)
 {
@@ -7375,7 +7718,15 @@ void multi_object_rw_to_object(object_rw *obj_rw, object *obj)
 		{
 			int i;
 			if (obj->render_type == RT_NONE && obj->type != OBJ_GHOST) // HACK: when a player is dead or not connected yet, clients still expect to get polyobj data - even if render_type == RT_NONE at this time.
+			{
+				if (obj->type == OBJ_ROBOT) // An invisible one still moves its parts
+				{
+					memset(&obj->rtype.pobj_info, 0, sizeof(obj->rtype.pobj_info));
+					obj->rtype.pobj_info.model_num = Robot_info[obj->id].model_num;
+					obj->rtype.pobj_info.tmap_override = -1;
+				}
 				break;
+			}
 			obj->rtype.pobj_info.model_num                = obj_rw->rtype.pobj_info.model_num;
 			for (i=0;i<MAX_SUBMODELS;i++)
 			{
@@ -7477,6 +7828,9 @@ multi_do_create_explosion2(const ubyte *buf)
 
 	size = GET_INTEL_INT(buf + count); count += 4;
 	type = GET_INTEL_INT(buf + count); count += 4;
+
+	if (!multi_vclip_exists(type))
+		return;
 
 	object_create_explosion(segnum, &new_pos, size, type);
 }
