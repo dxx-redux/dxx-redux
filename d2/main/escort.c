@@ -1196,7 +1196,7 @@ int choose_thief_recreation_segment(void)
 
 	while ((segnum == -1) && (cur_drop_depth > THIEF_DEPTH/2)) {
 		segnum = pick_connected_segment(&Objects[Players[Player_num].objnum], cur_drop_depth);
-		if (Segment2s[segnum].special == SEGMENT_IS_CONTROLCEN)
+		if ((segnum != -1) && (Segment2s[segnum].special == SEGMENT_IS_CONTROLCEN))
 			segnum = -1;
 		cur_drop_depth--;
 	}
