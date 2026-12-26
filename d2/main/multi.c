@@ -174,7 +174,6 @@ const char GMNamesShrt[MULTI_GAME_TYPE_COUNT][8]={
 
 int Current_obs_player = OBSERVER_PLAYER_ID; // Current player being observed. Defaults to the observer player ID.
 bool Obs_at_distance = 0; // True if you're viewing the player from a cube back.
-int Host_is_obs;
 
 // For rejoin object syncing (used here and all protocols - globally)
 
@@ -1391,6 +1390,21 @@ void multi_do_protocol_frame(int force, int listen)
 	}
 }
 
+// Called every frame when observing: once nobody else is left playing in the mine, go on to the next level too
+static void multi_obs_check_all_escaped()
+{
+	if (!Control_center_destroyed || Network_status != NETSTAT_PLAYING)
+		return;
+
+	for (int i = 0; i < MAX_PLAYERS; i++)
+	{
+		if (i != Player_num && Players[i].connected == CONNECT_PLAYING)
+			return;
+	}
+
+	PlayerFinishedLevel(0);
+}
+
 void multi_do_frame(void)
 {
 	static int lasttime=0;
@@ -1439,6 +1453,8 @@ void multi_do_frame(void)
 		if (Game_wind)
 			window_close(Game_wind);
 	}
+	else if (is_observer())
+		multi_obs_check_all_escaped();
 }
 
 void multi_send_data(unsigned char* buf, int len, int priority)
@@ -2449,17 +2465,6 @@ multi_do_player_explode(const ubyte *buf)
 	}
 }
 
-void multi_obs_check_all_escaped()
-{
-	for (int i = 0; i < MAX_PLAYERS; i++)
-	{
-		if (Players[i].connected == CONNECT_PLAYING)
-			return;
-	}
-
-	PlayerFinishedLevel(0);
-}
-
 /*
  * Process can compute a kill. If I am a Client this might be my own one (see multi_send_kill()) but with more specific data so I can compute my kill correctly.
  */
@@ -2512,10 +2517,6 @@ multi_do_kill(const ubyte *buf)
 	if (Control_center_destroyed) {
 		reset_obs();
 		Players[pnum].connected = CONNECT_DIED_IN_MINE;
-
-		if (is_observer()) {
-			multi_obs_check_all_escaped();
-		}
 	}
 }
 
@@ -2586,10 +2587,6 @@ void multi_do_escape(const ubyte *buf)
 	}
 	create_player_appearance_effect(&Objects[objnum]);
 	multi_make_player_ghost(buf[1]);
-
-	if (is_observer()) {
-		multi_obs_check_all_escaped();
-	}
 }
 
 #define MAX_PACKETS 200 // Memory's cheap ;)
@@ -2783,9 +2780,7 @@ void multi_disconnect_player(int pnum)
 		return;
 	}
 
-	if (is_observer()) {
-		multi_obs_check_all_escaped();
-	} else {
+	if (!is_observer()) {
 		for (i = 0; i < N_players; i++)
 			if (Players[i].connected) n++;
 		if (n == 1)
@@ -3396,10 +3391,6 @@ multi_send_endlevel_start(int secret)
 			default:
 				Error("Protocol handling missing in multi_send_endlevel_start\n");
 				break;
-		}
-
-		if (is_observer()) {
-			multi_obs_check_all_escaped();
 		}
 	}
 }

@@ -1747,8 +1747,7 @@ int net_udp_endlevel(int *secret)
 
 	Network_status = NETSTAT_ENDLEVEL; // We are between levels
 	net_udp_listen();
-	if (!is_observer())
-		net_udp_send_endlevel_packet();
+	net_udp_send_endlevel_packet();
 
 	for (i=0; i<N_players; i++) 
 	{
@@ -2477,6 +2476,7 @@ void net_udp_send_rejoin_sync(int player_num)
 	{
 		Network_player_added = 0;
 		Netgame.observers[UDP_sync_obsnum].connected = 1;
+		Netgame.observers[UDP_sync_obsnum].LastPacketTime = timer_query();
 		multi_send_obs_update(0, UDP_sync_obsnum);
 	}
 	else
@@ -2750,8 +2750,8 @@ void net_udp_send_endlevel_packet(void)
 {
 	int i = 0, j = 0, len = 0;
 
-	if (is_observer()) {
-		// Don't send this packet as observer.
+	if (is_observer() && !multi_i_am_master()) {
+		// Don't send this packet as observer.  The host has to, even when observing: the players wait for it.
 		return;
 	}
 
@@ -4634,6 +4634,12 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 	
 	// This function is now called by all people entering the netgame.
 
+	// Observers get every sync the host sends.  While they are in a level, that is how they hear about a player
+	// who joins.  Once the level is over it is for the next one, and they ask for their own when they get there.
+	if (data && is_observer() && Network_status != NETSTAT_WAITING &&
+		(Network_status != NETSTAT_PLAYING || Control_center_destroyed))
+		return;
+
 	if (data)
 	{
 		int packet_valid = net_udp_process_game_info(data, data_len, sender_addr, 0, 1);
@@ -4663,7 +4669,10 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 
 	memcpy(temp_callsign, Players[Player_num].callsign, CALLSIGN_LEN+1);
 	
-	Player_num = (Game_mode & GM_OBSERVER) ? OBSERVER_PLAYER_ID : -1;
+	if (is_observer())
+		Player_num = data ? OBSERVER_PLAYER_ID : 0; // No data means this is the host reading its own sync
+	else
+		Player_num = -1;
 
 	for (i=0; i<MAX_PLAYERS; i++ )
 	{
@@ -4751,12 +4760,6 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 		}
 
 		Objects[Players[Player_num].objnum].type = OBJ_PLAYER;
-	} else {
-		if (Host_is_obs) {
-			Player_num = 0;
-		} else {
-			Player_num = OBSERVER_PLAYER_ID; // Kluge to prevent crashes
-		}
 	}
 
 	Network_status = NETSTAT_PLAYING;
@@ -4828,6 +4831,10 @@ int net_udp_send_sync(void)
 		net_udp_send_game_info(Netgame.players[i].protocol.udp.addr, UPID_SYNC, 0, player_tokens[i]);
 		connection_statuses[i].type = CONNT_DIRECT; 
 	}
+
+	// Observers' packets are ignored while waiting for slow players.  Don't time them out for that.
+	for (i=0; i<Netgame.max_numobservers; i++ )
+		Netgame.observers[i].LastPacketTime = timer_query();
 
 	net_udp_read_sync_packet(NULL, 0, Netgame.players[0].protocol.udp.addr); // Read it myself, as if I had sent it
 
@@ -5094,7 +5101,6 @@ abort:
 
 	// Remove players that aren't marked.
 	N_players = 0;
-    Host_is_obs = 0;
 	for (i=0; i<save_nplayers; i++ )	{
 		if (m[i].value)
 		{
@@ -5112,7 +5118,6 @@ abort:
 		{
 			if (i == 0) {
 				Netgame.host_is_obs = 1;
-                Host_is_obs = 1;
 				N_players++;
 				Game_mode |= GM_OBSERVER;
 				Current_obs_player = 0;
@@ -5166,6 +5171,11 @@ int net_udp_start_game(void)
     Netgame.game_status = NETSTAT_STARTING;
 	Netgame.numplayers = 0;
 	Netgame.numobservers = 0; 
+
+	// Forget the delayed messages of the last game
+	next_obs_msg_to_send = cur_obs_msg = 0;
+	observer_message_offsets[0] = observer_message_lengths[0] = 0;
+
 	net_udp_set_game_mode(Netgame.gamemode, 0);
 	Netgame.players[0].protocol.udp.isyou = 1; // I am Host. I need to know that y'know? For syncing later.
 
@@ -5245,6 +5255,9 @@ int net_udp_request_poll( newmenu *menu, d_event *event, void *userdata )
 	
 	net_udp_listen();
 	net_udp_timeout_check(timer_query());
+
+	// With the broadcast delay on, observers are still in the last level.  Don't make them wait for its end.
+	check_obs_buffer(timer_query());
 
 	for (i = 0; i < N_players; i++)
 	{
@@ -6338,9 +6351,13 @@ void add_message_to_obs_buffer(ubyte *data, int data_len, int needack) {
 		return;
 	}
 
-	// Find a spot for the message
+	// Find a spot for the message.  If it would run past the end of the buffer, go back to the start.
+	// Don't do that if the next message to send is still ahead of us near the end: a large message can
+	// run past both it and the end of the buffer.  With bufslot back at 0, the check below would miss
+	// that, and we'd overwrite the unsent messages at the start.
 	int bufslot = observer_message_offsets[cur_obs_msg] + observer_message_lengths[cur_obs_msg];
-	if(bufslot + data_len >= MAX_OBS_MESSAGES * MAX_MESSAGE_SIZE) {
+	if(bufslot + data_len >= MAX_OBS_MESSAGES * MAX_MESSAGE_SIZE &&
+		observer_message_offsets[cur_obs_msg] >= observer_message_offsets[next_obs_msg_to_send]) {
 		bufslot = 0;
 	}
 
