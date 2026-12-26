@@ -105,6 +105,7 @@ void net_udp_flush();
 void net_udp_update_netgame(void);
 void net_udp_send_objects(void);
 void net_udp_send_rejoin_sync(int player_num);
+void net_udp_resend_sync_due_to_packet_loss(UDP_sequence_packet *their);
 void net_udp_send_game_info(struct _sockaddr sender_addr, ubyte info_upid, ubyte send_to_observers, uint player_token);
 void net_udp_send_netgame_update();
 void net_udp_do_refuse_stuff (UDP_sequence_packet *their);
@@ -198,6 +199,10 @@ extern obj_position Player_init[MAX_PLAYERS];
 uint netgame_token = 0; 
 uint my_player_token = 0; 
 uint player_tokens[MAX_PLAYERS+4];
+
+// For the packet that starts the level, only used by the host
+static ubyte sync_unconfirmed[MAX_PLAYERS]; // It was sent, but we haven't heard from the player in the level yet
+static fix64 sync_asked_time[MAX_PLAYERS]; // When they asked for it again, 0 if they didn't
 
 const struct connection_status CONNECTION_NONE = {CONNT_NONE, 0, 0};
 const char MAX_CONNECTIONS = 8; 
@@ -1910,6 +1915,42 @@ net_udp_new_player(UDP_sequence_packet *their)
 	net_udp_noloss_clear_mdata_got(pnum);
 }
 
+// Someone who's in the game already asks to join. If they keep asking, the packet that starts the level got lost.
+static void net_udp_check_lost_sync(int player_num, UDP_sequence_packet *their)
+{
+	fix64 now = timer_query();
+
+	if (!sync_unconfirmed[player_num])
+		return;
+
+	if (!sync_asked_time[player_num])
+	{
+		// They may have asked before they got it, so wait if they ask again
+		sync_asked_time[player_num] = now;
+	}
+	else if (now >= sync_asked_time[player_num] + F1_0)
+	{
+		sync_asked_time[player_num] = now;
+		net_udp_resend_sync_due_to_packet_loss(their);
+	}
+}
+
+// Someone who didn't get the packet that starts the level gave up. If they join again, they need all objects.
+static void net_udp_remove_waiting_player(UDP_sequence_packet *their)
+{
+	int i;
+
+	for (i = 1; i < N_players; i++)
+	{
+		if (sync_unconfirmed[i] && Players[i].connected && !d_stricmp(Players[i].callsign, their->player.callsign) &&
+			!memcmp(&their->player.protocol.udp.addr, &Netgame.players[i].protocol.udp.addr, sizeof(struct _sockaddr)))
+		{
+			multi_disconnect_player(i);
+			break;
+		}
+	}
+}
+
 void net_udp_welcome_player(UDP_sequence_packet *their)
 {
 	// Add a player to a game already in progress
@@ -2059,6 +2100,7 @@ void net_udp_welcome_player(UDP_sequence_packet *their)
 		
 		if (Players[player_num].connected)
 		{
+			net_udp_check_lost_sync(player_num, their);
 			return;
 		}
 
@@ -2086,6 +2128,7 @@ void net_udp_welcome_player(UDP_sequence_packet *their)
 	UDP_sync_player = *their;
 	UDP_sync_player.player.connected = player_num;
 	player_tokens[player_num] = UDP_sync_player.token; 	
+	sync_unconfirmed[player_num] = 0;
 	Network_send_objects = 1;
 	Network_send_objnum = -1;
 	Netgame.players[player_num].LastPacketTime = timer_query();
@@ -2534,7 +2577,7 @@ void net_udp_send_rejoin_sync(int player_num)
 	return;
 }
 
-void net_udp_resend_sync_due_to_packet_loss()
+void net_udp_resend_sync_due_to_packet_loss(UDP_sequence_packet *their)
 {
 	int i,j;
 
@@ -2556,7 +2599,7 @@ void net_udp_resend_sync_due_to_packet_loss()
 	Netgame.level_time = Players[Player_num].time_level;
 	Netgame.monitor_vector = net_udp_create_monitor_vector();
 
-	net_udp_send_game_info(UDP_sync_player.player.protocol.udp.addr, UPID_SYNC, 0, UDP_sync_player.token);
+	net_udp_send_game_info(their->player.protocol.udp.addr, UPID_SYNC, 0, their->token);
 }
 
 char * net_udp_get_player_name( int objnum )
@@ -3418,6 +3461,23 @@ void net_udp_process_packet(ubyte *data, struct _sockaddr sender_addr, int lengt
         }
     }
 
+	// While we wait to get into the game, we have the number of another player. Ignore the packets of the
+	// running game until we have our own, or the host would take our answers for those of that player.
+	if (!multi_i_am_master() && !is_observer() && N_players == 0)
+	{
+		switch (data[0])
+		{
+			case UPID_PDATA:
+			case UPID_MDATA_PNORM:
+			case UPID_MDATA_PNEEDACK:
+			case UPID_P2P_PING:
+			case UPID_P2P_PONG:
+			case UPID_PROXY:
+			case UPID_REATTEMPT_DIRECT:
+				return;
+		}
+	}
+
 	int result;
 	switch (data[0])
 	{
@@ -3481,8 +3541,12 @@ void net_udp_process_packet(ubyte *data, struct _sockaddr sender_addr, int lengt
 			net_udp_receive_sequence_packet(data, &their, sender_addr);
 			if (Network_status == NETSTAT_STARTING)
 				net_udp_remove_player( &their );
-			else if ((Network_status == NETSTAT_PLAYING) && (Network_send_objects))
-				net_udp_stop_resync( &their );
+			else if (Network_status == NETSTAT_PLAYING)
+			{
+				if (Network_send_objects)
+					net_udp_stop_resync( &their );
+				net_udp_remove_waiting_player( &their );
+			}
 			break;
 
 		case UPID_SYNC:
@@ -4636,6 +4700,10 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 
 	if (data)
 	{
+		// Only if we wait for it. We may play the level already, or couldn't join.
+		if (Network_status != NETSTAT_WAITING && !is_observer())
+			return;
+
 		int packet_valid = net_udp_process_game_info(data, data_len, sender_addr, 0, 1);
 		if(! packet_valid ) {
 			con_printf(CON_URGENT, "Dropped invalid sync packet.\n");
@@ -4826,6 +4894,8 @@ int net_udp_send_sync(void)
 			continue;
 
 		net_udp_send_game_info(Netgame.players[i].protocol.udp.addr, UPID_SYNC, 0, player_tokens[i]);
+		sync_unconfirmed[i] = 1;
+		sync_asked_time[i] = 0;
 		connection_statuses[i].type = CONNT_DIRECT; 
 	}
 
@@ -5196,6 +5266,7 @@ net_udp_wait_for_sync(void)
 	int i, choice=0;
 	
 	Network_status = NETSTAT_WAITING;
+	Network_rejoined = 0; // May still be set if we gave up before
 	m[0].type=NM_TYPE_TEXT; m[0].text = text;
 	m[1].type=NM_TYPE_TEXT; m[1].text = TXT_NET_LEAVE;
 	
@@ -5565,7 +5636,7 @@ void net_udp_do_frame(int force, int listen)
 	if (VerifyPlayerJoined!=-1 && time >= last_resync_time+F1_0)
 	{
 		last_resync_time = time;
-		net_udp_resend_sync_due_to_packet_loss(); // This will resend to UDP_sync_player
+		net_udp_resend_sync_due_to_packet_loss(&UDP_sync_player);
 	}
 
 	if ((time>=last_endlevel_time+F1_0) && Control_center_destroyed)
@@ -6758,6 +6829,7 @@ void net_udp_read_pdata_packet(UDP_frame_info *pd)
 		// latecoming player seems to successfully have synced
 		if ( VerifyPlayerJoined != -1 && TheirPlayernum == VerifyPlayerJoined )
 			VerifyPlayerJoined=-1;
+		sync_unconfirmed[TheirPlayernum] = 0;
 		// we say that guy is disconnected so we do not want him/her in game
 		if ( Players[TheirPlayernum].connected == CONNECT_DISCONNECTED )
 			return;
