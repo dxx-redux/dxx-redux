@@ -77,6 +77,8 @@ int digi_mixer_init()
 		snprintf(soundfonts, sizeof(soundfonts),
 			"%s/usr/share/sounds/sf3/default-GM.sf3", appdir ? appdir : "");
 		Mix_SetSoundFonts(soundfonts);
+		if (!Mix_EachSoundFont(digi_mixer_check_soundfont, NULL))
+			Mix_SetSoundFonts("/usr/share/soundfonts/default.sf2");
 	}
 	#endif
 
