@@ -81,6 +81,7 @@ extern void ai_open_doors_in_segment(object *robot);
 extern int ai_door_is_openable(object *objp, segment *segp, int sidenum);
 extern int player_is_visible_from_object(object *objp, vms_vector *pos, fix field_of_view, vms_vector *vec_to_player);
 extern void ai_reset_all_paths(void);	//	Reset all paths.  Call at the start of a level.
+extern void ai_check_loaded_paths(void);	//	Check all paths.  Call after loading a savegame.
 extern int ai_multiplayer_awareness(object *objp, int awareness_level);
 
 #ifndef NDEBUG
