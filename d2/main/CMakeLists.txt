@@ -64,6 +64,7 @@ add_executable (d2x-redux
     texmerge.c
     text.c
     titles.c
+    update.c
     vclip.c
     wall.c
     weapon.c
@@ -75,6 +76,7 @@ target_compile_definitions(d2x-redux PUBLIC
     DXX_VERSION_MAJORi=${PROJECT_VERSION_MAJOR}
     DXX_VERSION_MINORi=${PROJECT_VERSION_MINOR}
     DXX_VERSION_MICROi=$<IF:$<BOOL:${PROJECT_VERSION_MICRO}>,${PROJECT_VERSION_MICRO},0>
+    $<$<COMPILE_LANGUAGE:C>:DXX_FULL_VERSION="${PROJECT_VERSION}">
     )
 
 include(CheckTypeSize)
@@ -101,7 +103,7 @@ if(UDP)
 endif()
 
 if(WIN32)
-    list(APPEND EXTRA_LIBRARIES glu32 winmm ws2_32 dbghelp)
+    list(APPEND EXTRA_LIBRARIES glu32 winmm ws2_32 dbghelp winhttp)
     target_link_libraries(d2x-redux PRIVATE arch_win32)
     target_sources(d2x-redux PRIVATE
         ${CMAKE_SOURCE_DIR}/arch/win32/d2x-rebirth.ico

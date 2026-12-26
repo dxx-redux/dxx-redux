@@ -67,6 +67,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "strutil.h"
 #include "multi.h"
 #include "vers_id.h"
+#include "update.h"
 #ifdef USE_UDP
 #include "net_udp.h"
 #endif
@@ -407,6 +408,7 @@ void draw_copyright()
 	gr_string(0x8000,SHEIGHT-LINE_SPACING,TXT_COPYRIGHT);
 	gr_set_fontcolor( BM_XRGB(25,0,0), -1);
 	gr_string(0x8000,SHEIGHT-(LINE_SPACING*2),DESCENT_VERSION);
+	update_draw();
 }
 
 //returns the number of demo files on the disk
@@ -416,6 +418,10 @@ int newdemo_count_demos();
 int main_menu_handler(newmenu *menu, d_event *event, int *menu_choice )
 {
 	newmenu_item *items = newmenu_get_items(menu);
+	int update = update_event(event);
+
+	if (update)
+		return update;
 
 	switch (event->type)
 	{

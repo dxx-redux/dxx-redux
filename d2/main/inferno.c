@@ -82,6 +82,7 @@ char copyright[] = "DESCENT II  COPYRIGHT (C) 1994-1996 PARALLAX SOFTWARE CORPOR
 #include "ui.h"
 #endif
 #include "vers_id.h"
+#include "update.h"
 #ifdef USE_UDP
 #include "net_udp.h"
 #endif
@@ -394,6 +395,7 @@ int main(int argc, char *argv[])
 
 	PHYSFSX_addArchiveContent();
 
+	update_look();
 	arch_init();
 
 	select_tmap(GameArg.DbgTexMap);
