@@ -102,7 +102,7 @@ extern void diminish_towards_max(void);
 
 extern void do_megawow_powerup(int quantity);
 
-extern void powerup_basic(int redadd, int greenadd, int blueadd, int score, char *format, ...);
+extern void powerup_basic(int redadd, int greenadd, int blueadd, int score, const char *format, ...) __attribute_gcc_format((printf, 5, 6));
 
 // may this powerup be added to the level?
 // returns number of powerups left if true, otherwise 0.
