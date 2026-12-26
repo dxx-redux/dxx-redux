@@ -3334,7 +3334,7 @@ void multi_reset_object_texture (object *objp)
 }
 
 void
-multi_process_bigdata(const ubyte *buf, unsigned len)
+multi_process_bigdata(int from, const ubyte *buf, unsigned len)
 {
 	// Takes a bunch of messages, check them for validity,
 	// and pass them to multi_process_data.
@@ -3359,7 +3359,7 @@ multi_process_bigdata(const ubyte *buf, unsigned len)
 			return;
 		}
 
-		multi_process_data(&buf[bytes_processed], sub_len);
+		multi_process_data(from, &buf[bytes_processed], sub_len);
 		bytes_processed += sub_len;
 	}
 }
@@ -7032,9 +7032,12 @@ void save_hoard_data(void)
 }
 #endif
 
-// Check the player numbers in a message from another player. They're used as an index.
-static int multi_check_players(const ubyte *buf)
+// Check the player numbers in a message. Most messages have the number of the player who sent them, and some can only
+// come from the host. The host also sends some for others, to tell a new player what they missed.
+static int multi_check_players(int from, const ubyte *buf)
 {
+	int from_host = from == multi_who_is_master();
+
 	switch (buf[0])
 	{
 		case MULTI_POSITION:
@@ -7061,7 +7064,6 @@ static int multi_check_players(const ubyte *buf)
 		case MULTI_CREATE_ROBOT:
 		case MULTI_BOSS_ACTIONS:
 		case MULTI_CREATE_ROBOT_POWERUPS:
-		case MULTI_DO_BOUNTY:
 		case MULTI_TYPING_STATE:
 		case MULTI_RANK:
 		case MULTI_REPAIR:
@@ -7076,23 +7078,41 @@ static int multi_check_players(const ubyte *buf)
 		case MULTI_ORB_BONUS:
 		case MULTI_GOT_FLAG:
 		case MULTI_GOT_ORB:
-			return buf[1] < MAX_PLAYERS;
-		case MULTI_KILL_HOST:
-			return buf[1] < MAX_PLAYERS && buf[6] < MAX_PLAYERS;
-		case MULTI_GMODE_UPDATE:
-			return buf[2] < MAX_PLAYERS;
+		case MULTI_ROBOT_FIRE:
+		case MULTI_ROBOT_EXPLODE:
+		case MULTI_CREATE_EXPLOSION2:
+		case MULTI_OBS_MESSAGE:
+		case MULTI_FINISH_GAME:
+			return buf[1] == from || (from_host && buf[1] < MAX_PLAYERS);
 		case MULTI_DROP_WEAPON:
 		case MULTI_DROP_FLAG:
-			return (ushort)GET_INTEL_SHORT(buf + 2) < MAX_PLAYERS;
+			return GET_INTEL_SHORT(buf + 2) == from;
 		case MULTI_PLAY_BY_PLAY:
-			return buf[2] < MAX_PLAYERS && buf[3] < MAX_PLAYERS;
+			return buf[2] < MAX_PLAYERS && buf[3] == from;
+		case MULTI_DO_BOUNTY:
+			return from_host && buf[1] < MAX_PLAYERS;
+		case MULTI_KILL_HOST:
+			return from_host && buf[1] < MAX_PLAYERS && buf[6] < MAX_PLAYERS;
+		case MULTI_GMODE_UPDATE:
+			return from_host && buf[2] < MAX_PLAYERS;
+		case MULTI_HEARTBEAT:
+		case MULTI_KILLGOALS:
+		case MULTI_HOSTAGE_DOOR:
+		case MULTI_SAVE_GAME:
+		case MULTI_RESTORE_GAME:
+		case MULTI_RESPAWN_ROBOT:
+		case MULTI_OBS_UPDATE:
+		case MULTI_WALL_STATUS:
+		case MULTI_LIGHT:
+		case MULTI_START_TRIGGER:
+			return from_host;
 	}
 
 	return 1;
 }
 
 void
-multi_process_data(const ubyte *buf, int len)
+multi_process_data(int from, const ubyte *buf, int len)
 {
 	// Take an entire message (that has already been checked for validity,
 	// if necessary) and act on it.
@@ -7108,9 +7128,9 @@ multi_process_data(const ubyte *buf, int len)
 		return;
 	}
 
-	if (!multi_check_players(buf))
+	if (!multi_check_players(from, buf))
 	{
-		con_printf(CON_DEBUG, "multi_process_data: Invalid player number in message type %d!\n", type);
+		con_printf(CON_DEBUG, "multi_process_data: Message type %d can't come from player %d!\n", type, from);
 		return;
 	}
 
