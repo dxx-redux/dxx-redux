@@ -2576,6 +2576,28 @@ char * net_udp_get_player_name( int objnum )
 	return Players[Objects[objnum].id].callsign;
 }
 
+// Fills a slot in the lobby with the name, rank and colors of a player
+static void net_udp_set_player(int i, UDP_sequence_packet *p)
+{
+	ClipRank (&p->player.rank);
+	memcpy( Netgame.players[i].callsign, p->player.callsign, CALLSIGN_LEN+1 );
+	Netgame.players[i].rank=p->player.rank;
+	player_tokens[i] = p->token;
+
+	if(Netgame.AllowPreferredColors) {
+		Netgame.players[i].color = p->player.color;
+		if(Netgame.players[i].color > 7) { Netgame.players[i].color = i; }
+
+		Netgame.players[i].missilecolor = p->player.missilecolor;
+		if(Netgame.players[i].missilecolor > 7) { Netgame.players[i].missilecolor = Netgame.players[i].color; }
+
+		resolve_color_conflicts(i);
+	} else {
+		Netgame.players[i].color = i;
+		Netgame.players[i].missilecolor = i;
+	}
+}
+
 void net_udp_add_player(UDP_sequence_packet *p)
 {
 	int i;
@@ -2609,6 +2631,13 @@ void net_udp_add_player(UDP_sequence_packet *p)
 					Netgame.players[i].missilecolor = i; 
 				}
 			}
+
+			if (d_stricmp( Netgame.players[i].callsign, p->player.callsign ))
+			{
+				// They're back with another pilot, and we didn't hear that they left
+				net_udp_set_player(i, p);
+				net_udp_send_netgame_update();
+			}
 			return;		// already got them
 		}
 	}
@@ -2618,28 +2647,13 @@ void net_udp_add_player(UDP_sequence_packet *p)
 		return;		// too many of em
 	}
 
-	ClipRank (&p->player.rank);
-	memcpy( Netgame.players[N_players].callsign, p->player.callsign, CALLSIGN_LEN+1 );
-	if(Netgame.AllowPreferredColors) {
-		Netgame.players[N_players].color = p->player.color;
-		if(Netgame.players[N_players].color > 7) { Netgame.players[N_players].color = N_players; }
-
-		Netgame.players[N_players].missilecolor = p->player.missilecolor;
-		if(Netgame.players[N_players].missilecolor > 7) { Netgame.players[N_players].missilecolor = Netgame.players[N_players].color; }
-
-		resolve_color_conflicts(N_players);
-	} else {
-		Netgame.players[N_players].color = N_players;
-		Netgame.players[N_players].missilecolor = N_players;
-	}
+	net_udp_set_player(N_players, p);
 	//memcpy( (struct _sockaddr *)&Netgame.players[N_players].protocol.udp.addr, (struct _sockaddr *)&p->player.protocol.udp.addr, sizeof(struct _sockaddr) );
 	update_address_for_player(N_players, p->player.protocol.udp.addr);
-	Netgame.players[N_players].rank=p->player.rank;
 	Netgame.players[N_players].connected = CONNECT_PLAYING;
 	Players[N_players].KillGoalCount=0;
 	Players[N_players].connected = CONNECT_PLAYING;
 	Netgame.players[N_players].LastPacketTime = timer_query();
-	player_tokens[N_players] = p->token;
 
 	N_players++;
 	Netgame.numplayers = N_players;
@@ -2652,6 +2666,32 @@ void net_udp_add_player(UDP_sequence_packet *p)
 	}
 
 	net_udp_send_netgame_update();
+}
+
+// Moves a player in the lobby to another slot, with everything we need to reach them
+static void net_udp_move_player(int from, int to)
+{
+	Netgame.players[to] = Netgame.players[from];
+	player_tokens[to] = player_tokens[from];
+
+	if (!Netgame.AllowPreferredColors)
+	{
+		Netgame.players[to].color = to;
+		Netgame.players[to].missilecolor = to;
+	}
+}
+
+// Empties the slots after the last player, so nobody is found in two of them or counts as connected there
+static void net_udp_clear_unused_players(void)
+{
+	int i;
+
+	for (i = N_players; i < MAX_PLAYERS; i++)
+	{
+		memset(&Netgame.players[i], 0, sizeof(Netgame.players[i]));
+		player_tokens[i] = 0;
+		Players[i].connected = CONNECT_DISCONNECTED;
+	}
 }
 
 // One of the players decided not to join the game
@@ -2674,18 +2714,11 @@ void net_udp_remove_player(UDP_sequence_packet *p)
 		return;
 
 	for (i=pn; i<N_players-1; i++ )
-	{
-		memcpy( Netgame.players[i].callsign, Netgame.players[i+1].callsign, CALLSIGN_LEN+1 );
-		//memcpy( (struct _sockaddr *)&Netgame.players[i].protocol.udp.addr, (struct _sockaddr *)&Netgame.players[i+1].protocol.udp.addr, sizeof(struct _sockaddr) );
-		update_address_for_player(i, Netgame.players[i+1].protocol.udp.addr);
-		Netgame.players[i].rank=Netgame.players[i+1].rank;		
-		Netgame.players[i].color=Netgame.players[i+1].color;
-		Netgame.players[i].missilecolor=Netgame.players[i+1].missilecolor;
-		ClipRank (&Netgame.players[i].rank);
-	}
+		net_udp_move_player(i+1, i);
 		
 	N_players--;
 	Netgame.numplayers = N_players;
+	net_udp_clear_unused_players();
 
 	net_udp_send_netgame_update();
 }
@@ -3503,6 +3536,10 @@ void net_udp_process_packet(ubyte *data, struct _sockaddr sender_addr, int lengt
 			break;
 
 		case UPID_ADDPLAYER:
+			// Until we're in the game, our own name may be in the slot of the new player.
+			// We don't need this packet then, the sync packet has all players.
+			if (Network_status != NETSTAT_PLAYING && Network_status != NETSTAT_ENDLEVEL)
+				break;
 			net_udp_receive_sequence_packet(data, &their, sender_addr);
 			net_udp_new_player(&their);
 			break;
@@ -3738,11 +3775,43 @@ int net_udp_sync_poll( newmenu *menu, d_event *event, void *userdata )
 	return rval;
 }
 
+// Updates who's ticked in the lobby. Everyone keeps their own tick if the players move up after someone left.
+// ticked and addr are how it was before that, for num players.
+static void net_udp_update_ticks(newmenu_item *menus, int num, const int *ticked, const struct _sockaddr *addr)
+{
+	int i, j, count = 0;
+	ubyte no_place[MAX_PLAYERS];
+
+	for (i=0; i<N_players; i++ )
+	{
+		for (j=0; j<num; j++ )
+			if (!memcmp(&Netgame.players[i].protocol.udp.addr, &addr[j], sizeof(struct _sockaddr)))
+				break;
+
+		menus[i].value = (j < num) ? ticked[j] : 0;
+		no_place[i] = (j == num || j >= Netgame.max_numplayers);
+		if (menus[i].value)
+			count++;
+	}
+
+	// Tick new players, and those who had no place in the game until now
+	for (i=0; i<N_players && i<Netgame.max_numplayers; i++ )
+	{
+		if (no_place[i] && !menus[i].value && count < Netgame.max_numplayers)
+		{
+			menus[i].value = 1;
+			count++;
+		}
+	}
+}
+
 int net_udp_start_poll( newmenu *menu, d_event *event, void *userdata )
 {
 	newmenu_item *menus = newmenu_get_items(menu);
 	int nitems = newmenu_get_nitems(menu);
 	int i,n,nm;
+	int ticked[MAX_PLAYERS];
+	struct _sockaddr addr[MAX_PLAYERS];
 
 	if (event->type != EVENT_WINDOW_DRAW)
 		return 0;
@@ -3781,21 +3850,27 @@ int net_udp_start_poll( newmenu *menu, d_event *event, void *userdata )
 //       if (nitems > MAX_PLAYERS ) return; 
 	
 	n = Netgame.numplayers;
+	for (i=0; i<n; i++ )
+	{
+		ticked[i] = menus[i].value;
+		addr[i] = Netgame.players[i].protocol.udp.addr;
+	}
+
 	net_udp_listen();
+	net_udp_update_ticks(menus, n, ticked, addr);
+
+	// Always show the current names, someone may be back with another pilot
+	for (i=0; i<N_players; i++ )
+	{
+		if (PlayerCfg.NoRankings)
+			sprintf( menus[i].text, "%d. %-20s", i+1, Netgame.players[i].callsign );
+		else
+			sprintf( menus[i].text, "%d. %s%-20s", i+1, RankStrings[Netgame.players[i].rank],Netgame.players[i].callsign );
+	}
 
 	if (n < Netgame.numplayers )
 	{
 		digi_play_sample (SOUND_HUD_MESSAGE,F1_0);
-
-		if (PlayerCfg.NoRankings)
-	      sprintf( menus[N_players-1].text, "%d. %-20s", N_players,Netgame.players[N_players-1].callsign );
-		else
-	      sprintf( menus[N_players-1].text, "%d. %s%-20s", N_players, RankStrings[Netgame.players[N_players-1].rank],Netgame.players[N_players-1].callsign );
-
-		if (N_players <= Netgame.max_numplayers)
-		{
-			menus[N_players-1].value = 1;
-		}
 	} 
 	else if ( n > Netgame.numplayers )
 	{
@@ -3803,18 +3878,6 @@ int net_udp_start_poll( newmenu *menu, d_event *event, void *userdata )
 
       digi_play_sample (SOUND_HUD_KILL,F1_0);
   
-		for (i=0; i<N_players; i++ )
-		{
-	 
-	 if (PlayerCfg.NoRankings)	
-		 sprintf( menus[i].text, "%d. %-20s", i+1, Netgame.players[i].callsign );
-	 else
-		 sprintf( menus[i].text, "%d. %s%-20s", i+1, RankStrings[Netgame.players[i].rank],Netgame.players[i].callsign );
-			if (i < Netgame.max_numplayers)
-				menus[i].value = 1;
-			else
-				menus[i].value = 0;
-		}
 		for (i=N_players; i<n; i++ )
 		{
 			sprintf( menus[i].text, "%d. ", i+1 );          // Clear out the deleted entries...
@@ -4731,7 +4794,8 @@ net_udp_set_game_mode(int gamemode, ubyte join_as_obs)
 void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr sender_addr )
 {
 	int i, j;
-	char temp_callsign[CALLSIGN_LEN+1];
+	int my_slot = -1;
+	int prev_status = Network_status;
 
 	if (data)
 	{
@@ -4741,7 +4805,6 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 		}
 	}
 
-	N_players = Netgame.numplayers;
 	Difficulty_level = Netgame.difficulty;
 	Network_status = Netgame.game_status;
 
@@ -4755,9 +4818,31 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 #endif
 	}
 
-	// Discover my player number
+	// Find ourselves in the list of players, before the names in it replace ours
 
-	memcpy(temp_callsign, Players[Player_num].callsign, CALLSIGN_LEN+1);
+	if (!is_observer())
+	{
+		for (i=0; i<Netgame.numplayers; i++ )
+		{
+			if ( Netgame.players[i].protocol.udp.isyou == 1 && (!d_stricmp( Netgame.players[i].callsign, Players[Player_num].callsign)) )
+			{
+				my_slot = i;
+				break;
+			}
+		}
+
+		if (my_slot == -1)
+		{
+			Network_status = NETSTAT_MENU;
+			if (prev_status != NETSTAT_MENU) // Otherwise we already got a message
+				nm_messagebox(NULL, 1, TXT_OK, TXT_NET_GAME_NSELECT);
+			return;
+		}
+	}
+
+	N_players = Netgame.numplayers;
+
+	// Discover my player number
 	
 	Player_num = -1;
 
@@ -4768,7 +4853,7 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 	}
 
 	for (i=0; i<N_players; i++ ) {
-		if ( Netgame.players[i].protocol.udp.isyou == 1 && (!d_stricmp( Netgame.players[i].callsign, temp_callsign)) )
+		if (i == my_slot)
 		{
 			if (Player_num!=-1) {
 				Int3(); // Hey, we've found ourselves twice
@@ -4808,11 +4893,6 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 				connection_statuses[i].last_direct_pong = 0;
 			}
 		}
-	}
-
-	if ( Player_num < 0 && !is_observer()) {
-		Network_status = NETSTAT_MENU;
-		return;
 	}
 
 	if (Network_rejoined)
@@ -5177,11 +5257,7 @@ abort:
 		if (m[i].value) 
 		{
 			if (i > N_players)
-			{
-				memcpy(Netgame.players[N_players].callsign, Netgame.players[i].callsign, CALLSIGN_LEN+1);
-				Netgame.players[N_players].rank=Netgame.players[i].rank;
-				ClipRank (&Netgame.players[N_players].rank);
-			}
+				net_udp_move_player(i, N_players);
 			Players[N_players].connected = CONNECT_PLAYING;
 			N_players++;
 		}
@@ -5199,10 +5275,7 @@ abort:
 		}
 	}
 
-	for (i = N_players; i < MAX_PLAYERS; i++) {
-		memset(Netgame.players[i].callsign, 0, CALLSIGN_LEN+1);
-		Netgame.players[i].rank=0;
-	}
+	net_udp_clear_unused_players();
 
 	if (Netgame.gamemode == NETGAME_TEAM_ANARCHY ||
 	    Netgame.gamemode == NETGAME_CAPTURE_FLAG ||
@@ -5275,6 +5348,7 @@ int net_udp_wait_for_sync(void)
 	int i, choice=0;
 	
 	Network_status = NETSTAT_WAITING;
+	Network_rejoined = 0; // May still be set if we gave up before
 
 	m[0].type=NM_TYPE_TEXT; m[0].text = text;
 	m[1].type=NM_TYPE_TEXT; m[1].text = TXT_NET_LEAVE;
@@ -5387,6 +5461,7 @@ int
 net_udp_level_sync(void)
 {
 	int result = 0;
+	int have_number = 1;
 
 	memset(&UDP_MData, 0, sizeof(UDP_mdata_info));
 	net_udp_noloss_init_mdata_queue();
@@ -5394,7 +5469,14 @@ net_udp_level_sync(void)
 	net_udp_flush(); // Flush any old packets
 
 	if (N_players == 0)
+	{
+		int observer = is_observer();
+
 		result = net_udp_wait_for_sync();
+
+		// While we wait, we have the number of another player, until the objects of a running game bring ours
+		have_number = (Network_rejoined && !observer);
+	}
 	else if (multi_i_am_master())
 	{
 		result = net_udp_wait_for_requests();
@@ -5414,7 +5496,8 @@ net_udp_level_sync(void)
 			reset_obs();
 		}
 
-		net_udp_send_endlevel_packet();
+		if (have_number) // Or the host thinks that the other player left
+			net_udp_send_endlevel_packet();
 		if (Game_wind)
 			window_close(Game_wind);
 		show_menus();
