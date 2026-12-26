@@ -459,6 +459,7 @@
 #define glVertexPointer dglVertexPointer
 #define glViewport dglViewport
 
+#ifndef USE_GLEW
 #define glMultiTexCoord2fARB dglMultiTexCoord2fARB
 #define glActiveTextureARB dglActiveTextureARB
 #define glMultiTexCoord2fSGIS dglMultiTexCoord2fSGIS
@@ -470,6 +471,7 @@
 #define glCombinerInputNV dglCombinerInputNV
 #define glCombinerOutputNV dglCombinerOutputNV
 #define glFinalCombinerInputNV dglFinalCombinerInputNV
+#endif
 
 #ifdef _WIN32
 #define wglCopyContext dwglCopyContext

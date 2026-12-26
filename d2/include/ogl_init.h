@@ -11,6 +11,7 @@
 #include <stddef.h>
 #endif
 
+#define USE_GLEW
 #include <GL/glew.h>
 #ifdef _WIN32
 #include "loadgl.h"
