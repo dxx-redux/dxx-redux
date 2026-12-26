@@ -34,6 +34,12 @@ build_app() {
     for i in libvorbisfile-3.dll libvorbis-0.dll libogg-0.dll libmikmod-3.dll libopenal-1.dll; do cp -p $dlldir/$i $outdir/; done
     cp -p $dlldir/libFLAC.dll $outdir/libFLAC-8.dll
 
+    # SDL.dll is sdl12-compat, which loads SDL2.dll. That is sdl2-compat, which loads SDL3.dll
+    for i in SDL2.dll SDL3.dll; do
+        cp -p $dlldir/$i $outdir/
+        ntldd -R $dlldir/$i |grep -i $MSYSTEM |sort |awk '{print $3}' |while read -r dll; do cp -p "`cygpath -u "${dll}"`" ${outdir}/; done
+    done
+
     # Copy in other resources
     cp ../COPYING.txt ${outdir}/
     cp ../${inipath} ${outdir}/
