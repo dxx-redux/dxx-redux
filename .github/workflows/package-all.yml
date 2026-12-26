@@ -5,12 +5,12 @@ on:
 
 jobs:
   linux:
-    uses: dxx-redux/dxx-redux/.github/workflows/package-linux.yml@main
+    uses: ./.github/workflows/package-linux.yml
   windows:
-    uses: dxx-redux/dxx-redux/.github/workflows/package-windows.yml@main
+    uses: ./.github/workflows/package-windows.yml
   msvc:
-    uses: dxx-redux/dxx-redux/.github/workflows/package-msvc.yml@main
+    uses: ./.github/workflows/package-msvc.yml
   macos:
-    uses: dxx-redux/dxx-redux/.github/workflows/package-macos.yml@main
+    uses: ./.github/workflows/package-macos.yml
   macos-arm:
-    uses: dxx-redux/dxx-redux/.github/workflows/package-macos-arm.yml@main
+    uses: ./.github/workflows/package-macos-arm.yml

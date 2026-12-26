@@ -11,7 +11,6 @@ jobs:
     runs-on: windows-latest
     env:
       VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
-      VCPKG_BUILD_TYPE: "release"
 
     strategy:
       matrix:
@@ -20,7 +19,7 @@ jobs:
           - x86
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v7
     - uses: ilammy/msvc-dev-cmd@v1
       with:
         arch: ${{ matrix.arch }}
@@ -41,14 +40,14 @@ jobs:
 
     - name: Configure CMake D1
       shell: pwsh
-      run: cmake --preset=x86-release -D CMAKE_BUILD_TYPE=RelWithDebInfo -S d1 -B buildd1
+      run: cmake --preset=${{ matrix.arch }}-release -D CMAKE_BUILD_TYPE=RelWithDebInfo -S d1 -B buildd1
 
     - name: Build D1
       run: cmake --build buildd1
 
     - name: Configure CMake D2
       shell: pwsh
-      run: cmake --preset=x86-release -D CMAKE_BUILD_TYPE=RelWithDebInfo -S d2 -B buildd2
+      run: cmake --preset=${{ matrix.arch }}-release -D CMAKE_BUILD_TYPE=RelWithDebInfo -S d2 -B buildd2
 
     - name: Build D2
       run: cmake --build buildd2
@@ -57,14 +56,25 @@ jobs:
       shell: pwsh
       run: Get-ChildItem -Path buildd1,buildd2 -Recurse -Filter *.pdb | ForEach-Object { $_.FullName }
 
+    - name: Package D1 and D2
+      shell: pwsh
+      run: cmake -P contrib/packaging/windows/build_package.cmake
+
+    - name: Upload packages
+      uses: actions/upload-artifact@v7                                                                               
+      with:                                                                                                          
+        name: msvc-packages-${{ matrix.arch }}-${{ github.sha }}
+        path: '*.zip'
+        if-no-files-found: error
+
     - name: Upload binary artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: msvc-${{ matrix.arch }}-${{ github.sha }}
         path: 'buildd?/main/*.*'
 
     - name: Upload symbol artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: msvc-symbols-${{ matrix.arch }}-${{ github.sha }}
         path: |

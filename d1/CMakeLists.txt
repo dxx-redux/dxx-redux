@@ -4,6 +4,10 @@
 cmake_minimum_required (VERSION 3.21)
 project(d1x-redux VERSION 1.1)
 
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 option(OPENGL "Build with OpenGL support [default: ON]" ON)
 option(SDLMIXER "Build with SDL_Mixer support for sound and music (includes external music support) [default: ON]" ON)
 option(ASM "Build with ASSEMBLER code (only with OpenGL OFF, requires NASM and x86) [default: OFF]" OFF)
@@ -13,6 +17,7 @@ option(UDP "Enable UDP support [default: ON]" ON)
 option(TRACKER "Enable Tracker support (requires UDP) [default: ON]" ON)
 option(PNG "Build with PNG support for screenshots and textures [default: ON]" ON)
 option(OPENGLMERGE "Use an OpenGL shader for texmerge [default: ON]" ON)
+option(VENDORED_SDL12_COMPAT "Build SDL 1.2 from thirdparty/sdl12-compat (requires SDL2) [default: ON]" ON)
 
 set(CMAKE_C_FLAGS_MINSIZEREL "${CMAKE_C_FLAGS_MINSIZEREL} -DRELEASE")
 set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -DRELEASE")
@@ -43,20 +48,10 @@ elseif(ASM)
         set(ASM_DIALECT "NASM")
     endif()
 endif()
+include(${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/thirdparty.cmake)
 if(SDLMIXER)
     add_definitions(/DUSE_SDLMIXER)
-    if (APPLE)
-        include(FetchContent)
-        FetchContent_Declare(
-            SDL_mixer-1.2-cmake
-            GIT_REPOSITORY https://github.com/arbruijn/SDL_mixer-1.2-cmake
-            GIT_TAG master
-        )
-        FetchContent_MakeAvailable(SDL_mixer-1.2-cmake)
-        set(SDL_MIXER_LIBRARY SDL_mixer-1.2-cmake::SDL_mixer-1.2-cmake)
-    else()
-        find_package(SDL_mixer REQUIRED)
-    endif()
+    # SDL_MIXER_LIBRARY is set by thirdparty/thirdparty.cmake (vendored, static)
 endif()
 if(EDITOR)
     add_definitions(/DEDITOR)
