@@ -212,6 +212,9 @@ int pick_up_primary(int weapon_index);
 // Run a delayed autoselect, if one is waiting
 void delayed_autoselect();
 
+// Forget a delayed primary autoselect if weapon_index is better
+void cancel_worse_delayed_primary(int weapon_index);
+
 extern int PrimaryWeaponPickedUp;
 extern int SecondaryWeaponPickedUp;
 

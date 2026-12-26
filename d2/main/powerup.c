@@ -628,7 +628,12 @@ int do_powerup(object *obj)
 				update_laser_weapon_info();
 				if (Players[Player_num].primary_weapon!=LASER_INDEX)
 			      check_to_use_primary (SUPER_LASER_INDEX);
+				else
+					cancel_worse_delayed_primary(SUPER_LASER_INDEX);
 				used=1;
+
+				if (Game_mode & GM_MULTI)
+					multi_send_ship_status();
 			}
 			if (!used && !(Game_mode & GM_MULTI) )
 				used = pick_up_energy();

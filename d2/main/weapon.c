@@ -797,6 +797,29 @@ int SOrderList (int num)
 
 int delayed_primary_autoselect_weapon_index = -1; 
 
+// Select a primary weapon by its entry in the primary order. Super Laser isn't an actual weapon, but a Laser level.
+static void select_primary_in_order(int weapon_index)
+{
+	select_weapon(weapon_index == SUPER_LASER_INDEX ? LASER_INDEX : weapon_index, 0, 0, 1);
+}
+
+// Switch to a better primary weapon that was just picked up: now, after firing or not at all, depending on the player's options
+static void autoselect_picked_up_primary(int weapon_index)
+{
+	// Are you firing?
+	if(Controls.fire_primary_state) {
+		// Remember what we picked up, if it's better than what's waiting now
+		if(PlayerCfg.SelectAfterFire) {
+			if(delayed_primary_autoselect_weapon_index == -1 || POrderList(weapon_index) < POrderList(delayed_primary_autoselect_weapon_index))
+				delayed_primary_autoselect_weapon_index = weapon_index;
+		} else if (! PlayerCfg.NoFireAutoselect) {
+			select_primary_in_order(weapon_index);
+		}
+	} else {
+		select_primary_in_order(weapon_index);
+	}
+}
+
 //called when a primary weapon is picked up
 //returns true if actually picked up
 int pick_up_primary(int weapon_index)
@@ -822,33 +845,12 @@ int pick_up_primary(int weapon_index)
 		PrimaryWeaponPickedUp = 1;
 
 	// Picked up something better than you have
-	if(!suppress_autoselect && POrderList(weapon_index)<cutpoint && POrderList(weapon_index)<POrderList(Players[Player_num].primary_weapon)) {
+	if(!suppress_autoselect && POrderList(weapon_index)<cutpoint && POrderList(weapon_index)<POrderList(supposed_weapon))
+		autoselect_picked_up_primary(weapon_index);
 
-		// Are you firing? 
-		if(Controls.fire_primary_state) {
-			// Remember what we picked up, if it's better than what's waiting now
-			if(PlayerCfg.SelectAfterFire) {
-
-				// Nothing waiting -- remember this weapon
-				if(delayed_primary_autoselect_weapon_index == -1) {
-					delayed_primary_autoselect_weapon_index = weapon_index;
-
-				// Something waiting -- is this better? 
-				} else {
-					if(POrderList(weapon_index) < POrderList(delayed_primary_autoselect_weapon_index)) {					
-						delayed_primary_autoselect_weapon_index = weapon_index;
-					}
-				}
-			} else if (! PlayerCfg.NoFireAutoselect) {		
-				select_weapon(weapon_index,0,0,1);
-			}
-		} else {	
-			select_weapon(weapon_index,0,0,1);
-		}
-	}
-
-	//if (((Controls.fire_primary_state && PlayerCfg.NoFireAutoselect)?0:1) && POrderList(weapon_index)<cutpoint && POrderList(weapon_index)<POrderList(supposed_weapon))
-	//	select_weapon(weapon_index,0,0,1);
+	// Observers list the weapon even if it isn't selected
+	if (Game_mode & GM_MULTI)
+		multi_send_ship_status();
 
 	if (!(Game_mode & GM_MULTI) || !Netgame.ReducedFlash)
 		PALETTE_FLASH_ADD(7,14,21);
@@ -862,7 +864,7 @@ int pick_up_primary(int weapon_index)
 /* SelectAfterFire */ 
 void delayed_autoselect() {
 	if(delayed_primary_autoselect_weapon_index > -1 && ! Controls.fire_primary_state) {
-		select_weapon(delayed_primary_autoselect_weapon_index, 0, 0, 1); 
+		select_primary_in_order(delayed_primary_autoselect_weapon_index);
 		delayed_primary_autoselect_weapon_index = -1; 
 	}
 
@@ -872,21 +874,26 @@ void delayed_autoselect() {
 	}	
 }
 
+// Forget the primary weapon waiting for the player to stop firing if this one is better
+void cancel_worse_delayed_primary(int weapon_index)
+{
+	if (delayed_primary_autoselect_weapon_index > -1 && POrderList(weapon_index) < POrderList(delayed_primary_autoselect_weapon_index))
+		delayed_primary_autoselect_weapon_index = -1;
+}
+
 int check_to_use_primary(int weapon_index)
 {
 	ushort old_flags = Players[Player_num].primary_weapon_flags;
 	ushort flag = 1<<weapon_index;
 	int cutpoint;
+	const int suppress_autoselect = PlayerCfg.AutoselectOnlyOnce && PrimaryWeaponPickedUp;
 
 	cutpoint=POrderList (255);
 
-	if (!(old_flags & flag) && POrderList(weapon_index)<cutpoint && POrderList(weapon_index)<POrderList(Players[Player_num].primary_weapon))
-	{
-		if (weapon_index==SUPER_LASER_INDEX)
-			select_weapon(LASER_INDEX,0,0,1);
-		else
-			select_weapon(weapon_index,0,0,1);
-	}
+	PrimaryWeaponPickedUp = 1;
+
+	if (!suppress_autoselect && !(old_flags & flag) && POrderList(weapon_index)<cutpoint && POrderList(weapon_index)<POrderList(Players[Player_num].primary_weapon))
+		autoselect_picked_up_primary(weapon_index);
 
 	PALETTE_FLASH_ADD(7,14,21);
 
@@ -928,32 +935,8 @@ int pick_up_ammo(int class_flag,int weapon_index,int ammo_count)
 	int primary_weapon_index = supposed_weapon;
 
 	if ( Players[Player_num].primary_weapon_flags&(1<<weapon_index)  && old_ammo==0 &&
-		POrderList(weapon_index)<cutpoint && POrderList(weapon_index)<POrderList(primary_weapon_index)) {
-
-		// Are you firing? 
-		if(Controls.fire_primary_state) {
-			// Remember what we picked up, if it's better than what's waiting now
-			if(PlayerCfg.SelectAfterFire) {
-
-				// Nothing waiting -- remember this weapon
-				if(delayed_primary_autoselect_weapon_index == -1) {
-					delayed_primary_autoselect_weapon_index = weapon_index;
-
-				// Something waiting -- is this better? 
-				} else {
-					if(POrderList(weapon_index) < POrderList(delayed_primary_autoselect_weapon_index)) {					
-						delayed_primary_autoselect_weapon_index = weapon_index;
-					}
-				}
-			} else if (! PlayerCfg.NoFireAutoselect) {		
-				select_weapon(weapon_index,0,0,1);
-			}
-		} else {	
-			select_weapon(weapon_index,0,0,1);
-		}
-
-		//select_weapon(weapon_index,0,0,1);
-	}
+		POrderList(weapon_index)<cutpoint && POrderList(weapon_index)<POrderList(primary_weapon_index))
+		autoselect_picked_up_primary(weapon_index);
 
 	if (Game_mode & GM_MULTI)
 		multi_send_ship_status();
