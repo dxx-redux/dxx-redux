@@ -109,12 +109,30 @@ bool TestEGLError(char* pszLocation)
 }
 #endif
 
+static unsigned int pending_screenshots[2];
+static void capture_screen_shot(int automap_flag);
+
+static void capture_pending_screenshots(void)
+{
+	for (int automap_flag = 0; automap_flag < 2; ++automap_flag)
+	{
+		while (pending_screenshots[automap_flag])
+		{
+			--pending_screenshots[automap_flag];
+			capture_screen_shot(automap_flag);
+		}
+	}
+}
+
 void ogl_swap_buffers_internal(void)
 {
 #ifdef OGLES
+	capture_pending_screenshots();
 	eglSwapBuffers(eglDisplay, eglSurface);
 #else
 	SDL_GL_SwapBuffers();
+	// Capture before gr_flip clears SDL12-compat's logical framebuffer.
+	capture_pending_screenshots();
 #endif
 }
 
@@ -1058,6 +1076,48 @@ typedef struct
       unsigned char header[6];
 } TGA_header;
 
+#ifndef OGLES
+#ifndef GL_READ_FRAMEBUFFER_BINDING
+#define GL_READ_FRAMEBUFFER_BINDING 0x8CAA
+#endif
+#ifndef GL_FRAMEBUFFER_BINDING
+#define GL_FRAMEBUFFER_BINDING 0x8CA6
+#endif
+#ifndef GL_COLOR_ATTACHMENT0
+#define GL_COLOR_ATTACHMENT0 0x8CE0
+#endif
+
+#ifndef _WIN32
+typedef void (*glReadPixels_fp)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, GLvoid *);
+#endif
+
+static void read_screenshot_pixels(int w, int h, unsigned char *pixels)
+{
+	GLint framebuffer = 0;
+	GLint previous_read_buffer;
+	glReadPixels_fp read_pixels = (glReadPixels_fp)SDL_GL_GetProcAddress("glReadPixels");
+
+	if ((gl_version && atoi(gl_version) >= 3) ||
+	    (gl_extensions && (strstr(gl_extensions, "GL_ARB_framebuffer_object") ||
+	                       strstr(gl_extensions, "GL_EXT_framebuffer_blit"))))
+		glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &framebuffer);
+	else if (gl_extensions && strstr(gl_extensions, "GL_EXT_framebuffer_object"))
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
+
+	glGetIntegerv(GL_READ_BUFFER, &previous_read_buffer);
+	// SDL12-compat leaves its logical framebuffer bound after swapping.
+	glReadBuffer(framebuffer ? GL_COLOR_ATTACHMENT0 : GL_FRONT);
+
+	// SDL's proc can resolve the logical framebuffer before reading.
+	if (read_pixels)
+		read_pixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+	else
+		glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+
+	glReadBuffer(previous_read_buffer);
+}
+#endif
+
 //writes out an uncompressed RGB .tga file
 //if we got really spiffy, we could optionally link in libpng or something, and use that.
 void write_bmp(char *savename,int w,int h)
@@ -1076,7 +1136,11 @@ void write_bmp(char *savename,int w,int h)
 	buf = (unsigned char*)d_malloc(w * h * 3);
 
 	rgbaBuf = (unsigned char*) d_malloc(w * h * 4);
+#ifdef OGLES
 	glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgbaBuf);
+#else
+	read_screenshot_pixels(w, h, rgbaBuf);
+#endif
 	#ifdef HAVE_LIBPNG
 	for(y = 0; y < h; y++) {
 		int wofs = y * w * 3, rofs = (h - 1 - y) * w * 4;
@@ -1145,6 +1209,17 @@ void write_bmp(char *savename,int w,int h)
 
 void save_screen_shot(int automap_flag)
 {
+	if (!GameArg.DbgGlReadPixelsOk){
+		if (!automap_flag)
+			HUD_init_message_literal(HM_DEFAULT, "glReadPixels not supported on your configuration");
+		return;
+	}
+
+	++pending_screenshots[!!automap_flag];
+}
+
+static void capture_screen_shot(int automap_flag)
+{
 	static int savenum=0;
 	char savename[13+sizeof(SCRNS_DIR)];
 	#ifdef HAVE_LIBPNG
@@ -1152,12 +1227,6 @@ void save_screen_shot(int automap_flag)
 	#else
 	const char *ext = "tga";
 	#endif
-
-	if (!GameArg.DbgGlReadPixelsOk){
-		if (!automap_flag)
-			HUD_init_message_literal(HM_DEFAULT, "glReadPixels not supported on your configuration");
-		return;
-	}
 
 	stop_time();
 
@@ -1171,10 +1240,6 @@ void save_screen_shot(int automap_flag)
 
 	if (!automap_flag)
 		HUD_init_message(HM_DEFAULT, "%s '%s'", TXT_DUMPING_SCREEN, savename + strlen(SCRNS_DIR));
-
-#ifndef OGLES
-	glReadBuffer(GL_FRONT);
-#endif
 
 	write_bmp(savename,grd_curscreen->sc_w,grd_curscreen->sc_h);
 
