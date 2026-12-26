@@ -95,6 +95,9 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #ifdef OGL
 #include "ogl_init.h"
 #endif
+#ifdef USE_UDP
+#include "mswitch.h"
+#endif
 
 #ifdef EDITOR
 #include "editor/editor.h"
@@ -1354,6 +1357,10 @@ void GameProcessFrame(void)
 	if (Game_mode & GM_MULTI)
 	{
 		multi_do_frame();
+#ifdef USE_UDP
+		if (mswitch_frame())
+			return; // the level ended for a mission switch
+#endif
 		if (Netgame.PlayTimeAllowed && ThisLevelTime>=i2f((Netgame.PlayTimeAllowed*5*60)))
 			multi_check_for_killgoal_winner();
 	}

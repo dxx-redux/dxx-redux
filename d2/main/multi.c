@@ -61,6 +61,9 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "byteswap.h"
 #include "sounds.h"
 #include "args.h"
+#ifdef USE_UDP
+#include "mswitch.h"
+#endif
 #include "effects.h"
 #include "iff.h"
 #include "state.h"
@@ -863,6 +866,10 @@ multi_new_game(void)
 
 	// Reset variables for a new net game
 
+#ifdef USE_UDP
+	mswitch_reset();
+#endif
+
 	for (i = 0; i < MAX_PLAYERS; i++)
 		init_player_stats_game(i);
 
@@ -1565,6 +1572,9 @@ multi_leave_game(void)
 				break;
 		}
 	}
+#ifdef USE_UDP
+	mswitch_reset();
+#endif
 }
 
 void
@@ -7074,6 +7084,10 @@ multi_process_data(const ubyte *buf, int len)
 			multi_do_ship_status(buf); break;
 		case MULTI_CREATE_EXPLOSION2:
 			multi_do_create_explosion2(buf); break;
+#ifdef USE_UDP
+		case MULTI_MISSION_SWITCH:
+			if (!Endlevel_sequence && !multi_i_am_master()) mswitch_do_message(buf); break;
+#endif
 		default:
 			Int3();
 	}
