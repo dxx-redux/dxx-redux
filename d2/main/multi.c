@@ -7179,7 +7179,7 @@ void multi_object_to_object_rw(object *obj, object_rw *obj_rw)
 			obj_rw->ctype.ai_info.hide_segment           = obj->ctype.ai_info.hide_segment;
 			obj_rw->ctype.ai_info.hide_index             = obj->ctype.ai_info.hide_index;
 			obj_rw->ctype.ai_info.path_length            = obj->ctype.ai_info.path_length;
-			obj_rw->ctype.ai_info.cur_path_index         = obj->ctype.ai_info.cur_path_index;
+			obj_rw->ctype.ai_info.cur_path_index         = min(obj->ctype.ai_info.cur_path_index, 127); // only a byte here
 			obj_rw->ctype.ai_info.dying_sound_playing    = obj->ctype.ai_info.dying_sound_playing;
 			obj_rw->ctype.ai_info.danger_laser_num       = obj->ctype.ai_info.danger_laser_num;
 			obj_rw->ctype.ai_info.danger_laser_signature = obj->ctype.ai_info.danger_laser_signature;

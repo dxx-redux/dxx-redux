@@ -141,7 +141,7 @@ typedef struct ai_static {
 	short   hide_segment;           // Segment to go to for hiding.
 	short   hide_index;             // Index in Path_seg_points
 	short   path_length;            // Length of hide path.
-	sbyte   cur_path_index;         // Current index in path.
+	short   cur_path_index;         // Current index in path.
 	sbyte   dying_sound_playing;    // !0 if this robot is playing its dying sound.
 	short   danger_laser_num;
 	int     danger_laser_signature;

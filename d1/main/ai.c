@@ -1419,20 +1419,23 @@ int ai_door_is_openable(object *objp, segment *segp, int sidenum)
 {
 	int	wall_num;
 
+	if (!IS_CHILD(segp->children[sidenum]))
+		return 0;		//trap -2 (exit side)
+
+	wall_num = segp->sides[sidenum].wall_num;
+
+	if (wall_num == -1)		//if there's no door at all...
+		return 0;				//..then say it can't be opened
+
 	//	The mighty console object can open all doors (for purposes of determining paths).
 	if (objp == ConsoleObject) {
-		int	wall_num = segp->sides[sidenum].wall_num;
-
 		if (Walls[wall_num].type == WALL_DOOR)
 			return 1;
 	}
 
 	if ((objp->id == ROBOT_BRAIN) || (objp->ctype.ai_info.behavior == AIB_RUN_FROM)) {
-		wall_num = segp->sides[sidenum].wall_num;
-
-		if (wall_num != -1)
-			if ((Walls[wall_num].type == WALL_DOOR) && (Walls[wall_num].keys == KEY_NONE) && !(Walls[wall_num].flags & WALL_DOOR_LOCKED))
-				return 1;
+		if ((Walls[wall_num].type == WALL_DOOR) && (Walls[wall_num].keys == KEY_NONE) && !(Walls[wall_num].flags & WALL_DOOR_LOCKED))
+			return 1;
 	}
 
 	return 0;
