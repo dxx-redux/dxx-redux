@@ -43,6 +43,7 @@ build_app() {
     cp -p $builddir/$name $contents/MacOS
     cp -p $srcdir/arch/cocoa/Info.plist $contents
     cp -p $srcdir/arch/cocoa/${name}.icns $contents/Resources
+    cp -p $srcdir/${name:0:3}-default.ini COPYING.txt ChangeLog.txt $contents/Resources
     echo -n "APPL${appltag}" > $contents/PkgInfo
 
     dylibbundler -ns -od -b -x $contents/MacOS/$name -d $contents/libs \
