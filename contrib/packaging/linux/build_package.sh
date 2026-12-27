@@ -13,13 +13,9 @@ fi
 #ARCH=x86_64
 
 
-# Grab latest AppImage package
-curl -s -L -O https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage || exit 3
+# Grab latest appimagetool (statically linked, does not need libfuse2)
+curl -s -L -O https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage || exit 3
 chmod a+x appimagetool-x86_64.AppImage
-
-# And the AppRun
-curl -s -L -O https://github.com/AppImage/AppImageKit/releases/download/continuous/AppRun-x86_64 || exit 3
-chmod a+x AppRun-x86_64
 
 # And linuxdeploy
 curl -s -L -O https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage || exit 3
@@ -66,14 +62,11 @@ build_appimage() {
     mkdir -p ${appdir}/usr/share/sounds/sf3
     cp -p TimGM6mb.sf2 ${appdir}/usr/share/sounds/sf3/default-GM.sf3
 
-    ## Package
-    cp AppRun-x86_64 ${appdir}/AppRun
-
-    # Dependencies
-    ./linuxdeploy-x86_64.AppImage --appdir "${appdir}"
+    # Dependencies (also creates AppRun)
+    ./linuxdeploy-x86_64.AppImage --appdir "${appdir}" || exit 3
 
     # Package!
-    ./appimagetool-x86_64.AppImage --no-appstream --verbose "${appdir}" "${appimagename}"
+    ./appimagetool-x86_64.AppImage --no-appstream --verbose "${appdir}" "${appimagename}" || exit 3
 
     rm -rf "${tmpdir}"
     mkdir "${tmpdir}"
@@ -92,4 +85,4 @@ build_appimage "d1x-redux" "d1x-redux"
 build_appimage "d2x-redux" "d2x-redux"
 
 # Clean
-rm -f appimagetool* AppRun* linuxdeploy-*
+rm -f appimagetool* linuxdeploy-*
