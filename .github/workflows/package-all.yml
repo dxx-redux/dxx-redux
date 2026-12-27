@@ -12,5 +12,3 @@ jobs:
     uses: ./.github/workflows/package-msvc.yml
   macos:
     uses: ./.github/workflows/package-macos.yml
-  macos-arm:
-    uses: ./.github/workflows/package-macos-arm.yml
