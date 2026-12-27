@@ -312,7 +312,7 @@ void string_array_tidy(char ***list, char **list_buf, int *num_str, int *max_str
 	*num_str = j;
 }
 
-#ifndef WIN32
+#if !defined(WIN32) || (defined(WINVER) && WINVER < 0x600)
 int strcpy_s(char *dest, size_t dest_size, const char *src)
 {
 	if (!memchr(src, 0, dest_size)) // src longer than dest_size?

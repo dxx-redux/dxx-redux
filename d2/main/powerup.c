@@ -115,6 +115,7 @@ void draw_blob_outline(void)
 
 void draw_powerup(object *obj)
 {
+	#ifdef OGL
 	if ((!(Game_mode & GM_MULTI) || Netgame.AllowCustomModelsTextures) &&
 		xmodel_exists(XM_POWERUP, obj->id)) {
 		vms_matrix orient;
@@ -142,6 +143,7 @@ void draw_powerup(object *obj)
 		if (xmodel_show_if_loaded(XM_POWERUP, obj->id, &obj->pos, &orient, -1, &lrgb))
 			return;
 	}
+	#endif
 
 	#ifdef EDITOR
 	blob_vertices[0] = 0x80000;
@@ -300,7 +302,7 @@ int do_powerup(object *obj)
 		case POW_EXTRA_LIFE:
 			if (Players[Player_num].lives < MAX_LIVES) {
 				Players[Player_num].lives++;
-				powerup_basic(15, 15, 15, 0, TXT_EXTRA_LIFE);
+				powerup_basic(15, 15, 15, 0, "%s", TXT_EXTRA_LIFE);
 				used=1;
 			} else
 				HUD_init_message(HM_DEFAULT|HM_REDUNDANT|HM_MAYDUPL, "Your lives are maxed out!");

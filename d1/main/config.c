@@ -76,11 +76,7 @@ int ReadConfigFile()
 	GameCfg.MusicVolume = 8;
 	GameCfg.ReverseStereo = 0;
 	GameCfg.OrigTrackOrder = 0;
-#if defined(__APPLE__) && defined(__MACH__)
-	GameCfg.MusicType = MUSIC_TYPE_REDBOOK;
-#else
 	GameCfg.MusicType = MUSIC_TYPE_BUILTIN;
-#endif
 	GameCfg.CMLevelMusicPlayOrder = MUSIC_CM_PLAYORDER_CONT;
 	GameCfg.CMLevelMusicTrack[0] = -1;
 	GameCfg.CMLevelMusicTrack[1] = -1;
@@ -91,7 +87,6 @@ int ReadConfigFile()
 	memset(GameCfg.CMMiscMusic[SONG_ENDGAME],0,PATH_MAX+1);
 	memset(GameCfg.CMMiscMusic[SONG_CREDITS],0,PATH_MAX+1);
 #if defined(__APPLE__) && defined(__MACH__)
-	GameCfg.OrigTrackOrder = 1;
 	GameCfg.CMLevelMusicPlayOrder = MUSIC_CM_PLAYORDER_LEVEL;
 	snprintf(GameCfg.CMLevelMusicPath,				PATH_MAX, "%s", "descent.m3u");
 	snprintf(GameCfg.CMMiscMusic[SONG_TITLE],		PATH_MAX, "%s%s", PHYSFS_getUserDir(), "Music/iTunes/iTunes Music/Insanity/Descent/02 Primitive Rage.mp3");

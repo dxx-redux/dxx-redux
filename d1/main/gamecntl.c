@@ -368,6 +368,20 @@ int HandleDeathInput(d_event *event)
 	return 0;
 }
 
+static void save_rendered_screen_shot(int flip)
+{
+#ifdef OGL
+	(void)flip;
+	save_screen_shot(0);
+	gr_flip();
+#else
+	if (flip)
+		gr_flip();
+	save_screen_shot(0);
+#endif
+}
+
+
 int HandleDemoKey(int key)
 {
 	switch (key) {
@@ -437,8 +451,8 @@ int HandleDemoKey(int key)
 				render_frame(0);
 				//gr_set_curfont(MEDIUM2_FONT);
 				//gr_printf(SWIDTH-FSPACX(92),SHEIGHT-LINE_SPACING,"DXX-Rebirth\n");
-				gr_flip();
-				save_screen_shot(0);
+				// Always present the frame rendered for the screenshot.
+				save_rendered_screen_shot(1);
 			}
 			else
 			{
@@ -446,9 +460,8 @@ int HandleDemoKey(int key)
 				old_state = Newdemo_show_percentage;
 				Newdemo_show_percentage = 0;
 				game_render_frame_mono(0);
-				if (GameArg.DbgUseDoubleBuffer)
-					gr_flip();
-				save_screen_shot(0);
+				// In software mode, present only if double buffering is enabled.
+				save_rendered_screen_shot(GameArg.DbgUseDoubleBuffer);
 				Newdemo_show_percentage = old_state;
 			}
 			break;
@@ -543,15 +556,14 @@ int HandleSystemKey(int key)
 				render_frame(0);
 				//gr_set_curfont(MEDIUM2_FONT);
 				//gr_printf(SWIDTH-FSPACX(92),SHEIGHT-LINE_SPACING,"DXX-Rebirth\n");
-				gr_flip();
-				save_screen_shot(0);
+				// Always present the frame rendered for the screenshot.
+				save_rendered_screen_shot(1);
 			}
 			else
 			{
 				game_render_frame_mono(0);
-				if(GameArg.DbgUseDoubleBuffer)
-					gr_flip();
-				save_screen_shot(0);
+				// In software mode, present only if double buffering is enabled.
+				save_rendered_screen_shot(GameArg.DbgUseDoubleBuffer);
 			}
 			break;
 		}

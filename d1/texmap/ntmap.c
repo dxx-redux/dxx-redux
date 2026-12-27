@@ -118,6 +118,7 @@ void free_ypointers()
 void init_interface_vars_to_assembler(void)
 {
 	grs_bitmap	*bp;
+	int	y_val, i;
 	static int callclose = 1;
 
 	bp = &grd_curcanv->cv_bitmap;
@@ -132,17 +133,12 @@ void init_interface_vars_to_assembler(void)
 	}
 	MALLOC(y_pointers, int, bp->bm_h);
 
-	//	If bytes_per_row has changed, create new table of pointers.
-	if (bytes_per_row != (int) bp->bm_rowsize) {
-		int	y_val, i;
+	bytes_per_row = (int) bp->bm_rowsize;
 
-		bytes_per_row = (int) bp->bm_rowsize;
-
-		y_val = 0;
-		for (i=0; i<bp->bm_h; i++) {
-			y_pointers[i] = y_val;
-			y_val += bytes_per_row;
-		}
+	y_val = 0;
+	for (i=0; i<bp->bm_h; i++) {
+		y_pointers[i] = y_val;
+		y_val += bytes_per_row;
 	}
 
         write_buffer = (unsigned char *) bp->bm_data;
