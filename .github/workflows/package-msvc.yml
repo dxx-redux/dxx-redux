@@ -58,7 +58,7 @@ jobs:
 
     - name: Package D1 and D2
       shell: pwsh
-      run: cmake -P contrib/packaging/windows/build_package.cmake
+      run: cmake "-DARCH=${{ matrix.arch }}" -P contrib/packaging/windows/build_package.cmake
 
     - name: Upload packages
       uses: actions/upload-artifact@v7                                                                               
