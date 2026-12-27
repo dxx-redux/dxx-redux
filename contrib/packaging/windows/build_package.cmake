@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 # Run from the repository root with:
-#   cmake -P contrib/packaging/windows/build_package.cmake
+#   cmake [-DARCH=x86] -P contrib/packaging/windows/build_package.cmake
 if(NOT DEFINED DXX_SOURCE_DIR)
     get_filename_component(DXX_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 else()
@@ -46,9 +46,17 @@ function(build_package package_id pretty_name game_name build_dir)
     set(executable "${main_dir}/${game_name}.exe")
     set(ini_file "${DXX_SOURCE_DIR}/${package_id}/${package_id}x-default.ini")
     set(package_dir "${DXX_TEMP_DIR}/${pretty_name}")
-    set(zip_file "${DXX_OUTPUT_DIR}/${pretty_name}-win-${DXX_GIT_HASH}.zip")
+    if(ARCH STREQUAL "x86")
+        set(zip_suffix "-x86")
+    else()
+        set(zip_suffix "")
+    endif()
+    set(zip_file "${DXX_OUTPUT_DIR}/${pretty_name}-${DXX_GIT_HASH}${zip_suffix}.zip")
 
-    foreach(file_path IN ITEMS "${executable}" "${DXX_SOURCE_DIR}/COPYING.txt" "${ini_file}")
+    foreach(file_path IN ITEMS "${executable}"
+        "${DXX_SOURCE_DIR}/COPYING.txt"
+        "${DXX_SOURCE_DIR}/ChangeLog.txt"
+        "${ini_file}")
         if(NOT EXISTS "${file_path}")
             message(FATAL_ERROR "Required package file does not exist: ${file_path}")
         endif()
@@ -60,23 +68,21 @@ function(build_package package_id pretty_name game_name build_dir)
     endif()
 
     file(REMOVE_RECURSE "${package_dir}")
-    file(MAKE_DIRECTORY
-        "${package_dir}/demos"
-        "${package_dir}/missions"
-        "${package_dir}/screenshots"
-    )
 
     # Keep these copies explicit to match the shell package script.
     file(COPY "${executable}" DESTINATION "${package_dir}")
     file(COPY "${DXX_SOURCE_DIR}/COPYING.txt" DESTINATION "${package_dir}")
+    file(COPY "${DXX_SOURCE_DIR}/ChangeLog.txt" DESTINATION "${package_dir}")
     file(COPY "${ini_file}" DESTINATION "${package_dir}")
     foreach(dll IN LISTS dlls)
         file(COPY "${dll}" DESTINATION "${package_dir}")
     endforeach()
 
+    # Name the files individually, so they end up in the root of the zip.
+    file(GLOB package_files RELATIVE "${package_dir}" "${package_dir}/*")
     execute_process(
-        COMMAND "${CMAKE_COMMAND}" -E tar cf "${zip_file}" --format=zip "${pretty_name}"
-        WORKING_DIRECTORY "${DXX_TEMP_DIR}"
+        COMMAND "${CMAKE_COMMAND}" -E tar cf "${zip_file}" --format=zip -- ${package_files}
+        WORKING_DIRECTORY "${package_dir}"
         RESULT_VARIABLE result
     )
     if(NOT result EQUAL 0)
@@ -88,6 +94,6 @@ function(build_package package_id pretty_name game_name build_dir)
 endfunction()
 
 file(MAKE_DIRECTORY "${DXX_TEMP_DIR}")
-build_package(d1 D1X-Redux d1x-redux "${D1_BUILD_DIR}")
-build_package(d2 D2X-Redux d2x-redux "${D2_BUILD_DIR}")
+build_package(d1 d1x-redux d1x-redux "${D1_BUILD_DIR}")
+build_package(d2 d2x-redux d2x-redux "${D2_BUILD_DIR}")
 file(REMOVE_RECURSE "${DXX_TEMP_DIR}")
