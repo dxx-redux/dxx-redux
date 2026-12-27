@@ -111,7 +111,8 @@ asm_tmap_scanline_per:
 	mov	edi,[_fx_y]
 ;        mov     es,[_pixel_data_selector]       ; selector[0*2]
 
-	mov	edi,[_y_pointers+edi*4]
+	mov	edx,[_y_pointers]
+	mov	edi,[edx+edi*4]
 
 	mov	ebx,[_fx_xleft]
 	test	ebx, ebx

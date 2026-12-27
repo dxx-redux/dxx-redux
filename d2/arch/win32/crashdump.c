@@ -1,7 +1,7 @@
 // Contains handlers for automatically generating crash dumps on Windows.
 
 #include <windows.h>
-#include <DbgHelp.h>
+#include <dbghelp.h>
 #include "dxxerror.h"
 
 void win32_create_dump(EXCEPTION_POINTERS* exceptionPointers)

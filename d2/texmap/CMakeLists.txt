@@ -18,6 +18,10 @@ if(NOT OPENGL)
             tmap_lin.asm
             tmap_per.asm
             )
+        # tmap_inc.asm is %included relative to the source directory
+        set_source_files_properties(
+            tmap_ll.asm tmap_flt.asm tmapfade.asm tmap_lin.asm tmap_per.asm
+            PROPERTIES COMPILE_OPTIONS "-I${CMAKE_CURRENT_SOURCE_DIR}/")
     else()
         target_compile_definitions(texmap PUBLIC NO_ASM)
     endif()

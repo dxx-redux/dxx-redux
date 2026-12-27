@@ -14,37 +14,40 @@ on:
 jobs:
   macos:
     name: macOS Apps
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - name: Clone repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Fetch tags
         run: git fetch --tags
+
+      - name: Setup cmake
+        uses: jwlawson/actions-setup-cmake@v2
 
       - name: Install build dependencies
         run: brew install --formula dylibbundler
 
       - name: Install library dependencies
-        run: brew install --formula sdl2 sdl12-compat physfs glew libogg mpg123 flac fluid-synth
+        run: thirdparty/fetch-deps.sh --build
 
       - name: Configure D1
         run: cmake -S d1 -B buildd1 -DCMAKE_BUILD_TYPE=RelWithDebInfo
 
       - name: Build D1
-        run: cmake --build buildd1
+        run: cmake --build buildd1 -j
 
       - name: Configure D2
         run: cmake -S d2 -B buildd2 -DCMAKE_BUILD_TYPE=RelWithDebInfo
 
       - name: Build D2
-        run: cmake --build buildd2
+        run: cmake --build buildd2 -j
 
       - name: Package
         run: ./contrib/packaging/macos/build_package.sh
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: macos-arm
           path: '*.zip'

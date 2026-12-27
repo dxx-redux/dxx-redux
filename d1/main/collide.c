@@ -1459,11 +1459,11 @@ void collide_player_and_weapon( object * player, object * weapon, vms_vector *co
 	}
 
 	// Send to other players that the local player got hit
-	if ((Game_mode & GM_MULTI) && Netgame.RemoteHitSpark && player->id == Player_num)
+	if ((Game_mode & GM_MULTI) && player->id == Player_num)
 		multi_send_create_explosion2(player->segnum, collision_point, i2f(10)/2, VCLIP_PLAYER_HIT);
 
 	// Show local hit if it won't be received from player
-	if (!(Game_mode & GM_MULTI) || !Netgame.RemoteHitSpark || player->id == Player_num)
+	if (!(Game_mode & GM_MULTI) || player->id == Player_num)
 		object_create_explosion( player->segnum, collision_point, i2f(10)/2, VCLIP_PLAYER_HIT );
 
 	if ( Weapon_info[weapon->id].damage_radius ) {
