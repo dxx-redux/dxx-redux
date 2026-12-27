@@ -15,9 +15,25 @@ jobs:
   macos:
     name: macOS Apps
     runs-on: macos-26-intel
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            deployment_target: '10.14'
+            artifact: macos-intel
+          # Cross compiled, as Apple Silicon runners are rarely available
+          - arch: arm64
+            deployment_target: '11.0'
+            artifact: macos-arm64
+
     env:
-      MACOSX_DEPLOYMENT_TARGET: 10.14
+      # Read by CMake, for both the dependencies and the game
+      CMAKE_OSX_ARCHITECTURES: ${{ matrix.arch }}
+      MACOSX_DEPLOYMENT_TARGET: ${{ matrix.deployment_target }}
       MAKEFLAGS: -j4
+
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -49,8 +65,44 @@ jobs:
       - name: Package
         run: ./contrib/packaging/macos/build_package.sh
 
+      - name: Check architecture
+        run: |
+          for file in *.app/Contents/MacOS/* *.app/Contents/libs/*.dylib; do
+            lipo "$file" -verify_arch ${{ matrix.arch }} || { echo "$file is not ${{ matrix.arch }}"; exit 1; }
+          done
+
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: macos
+          name: ${{ matrix.artifact }}
           path: '*.zip'
+
+  universal:
+    name: Universal Apps
+    needs: macos
+    runs-on: macos-26-intel
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v7
+
+      - name: Download Intel artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: macos-intel
+          path: intel
+
+      - name: Download Apple Silicon artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: macos-arm64
+          path: arm64
+
+      - name: Merge
+        run: ./contrib/packaging/macos/merge_universal.sh intel arm64
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-universal
+          path: '*.zip'
+          if-no-files-found: error

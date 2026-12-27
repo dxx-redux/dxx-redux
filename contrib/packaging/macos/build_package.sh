@@ -31,7 +31,11 @@ build_app() {
     srcdir="${name:0:2}"
     contents="${prettyname}.app/Contents"
 
-    zipfilename="${name}-${version}-mac.zip"
+    arch=$(lipo -archs $builddir/$name | tr -d '[:space:]')
+    if [ "$arch" = "x86_64" ]; then
+        arch="intel"
+    fi
+    zipfilename="${name}-${version}-mac-${arch}.zip"
 
     mkdir -p $contents/MacOS
     mkdir -p $contents/Resources
