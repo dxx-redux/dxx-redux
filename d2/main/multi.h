@@ -251,6 +251,7 @@ extern int imulti_new_game; // True if we're starting a new game.
 
 extern int GetMyNetRanking();
 extern void ClipRank (ubyte *rank);
+extern void multi_copy_text (char *dest, const void *src, int len);
 int objnum_remote_to_local(int remote_obj, int owner);
 int objnum_local_to_remote(int local_obj, sbyte *owner);
 void map_objnum_local_to_remote(int local, int remote, int owner);
@@ -739,6 +740,9 @@ extern kill_log_event* Kill_log;
 void add_observatory_damage_stat(int player_num, fix shields_delta, fix new_shields, fix old_shields, ubyte killer_type, ubyte killer_id, ubyte damage_type, ubyte source_id);
 
 void reset_observatory_stats();
+
+// Limits the settings received from a host to what this game can handle
+extern void multi_check_netgame (netgame_info *ng);
 
 #define NUM_OBS_MODES 4
 extern const char* Obs_mode_names[NUM_OBS_MODES];
