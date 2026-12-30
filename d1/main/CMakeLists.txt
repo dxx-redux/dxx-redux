@@ -105,6 +105,15 @@ if(WIN32)
         ${CMAKE_SOURCE_DIR}/arch/win32/d1x-rebirth.ico
         ${CMAKE_SOURCE_DIR}/arch/win32/d1x-rebirth.rc
         )
+    # Version resource
+    set(DXX_RC_VERSION_PATCH 0)
+    if(PROJECT_VERSION_PATCH)
+        set(DXX_RC_VERSION_PATCH ${PROJECT_VERSION_PATCH})
+    endif()
+    set(DXX_RC_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${DXX_RC_VERSION_PATCH}")
+    set(DXX_RC_VERSION_COMMA "${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${DXX_RC_VERSION_PATCH},0")
+    configure_file(${CMAKE_SOURCE_DIR}/arch/win32/version.rc.in ${CMAKE_CURRENT_BINARY_DIR}/version.rc @ONLY)
+    target_sources(d1x-redux PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/version.rc)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
         # The manifest has to be included through the .rc for compatibility with MSYS. However
         # MSVC will automatically generate a manifest using this method - which will cause a
