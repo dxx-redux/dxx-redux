@@ -1,4 +1,4 @@
-YYYY-MM-DD Redux 1.2
+2026-12-30 Redux 1.2
 General:
 - Support for custom hires weapon and powerup textures
 - Improved joystick support
