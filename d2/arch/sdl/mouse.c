@@ -126,17 +126,21 @@ void mouse_button_handler(SDL_MouseButtonEvent *mbe)
 	}
 }
 
+// Only track the position here, event_poll() combines the motion and calls mouse_send_motion()
 void mouse_motion_handler(SDL_MouseMotionEvent *mme)
 {
-	d_event_mouse_moved event;
-
 	Mouse.cursor_time = timer_query();
 	Mouse.x += mme->xrel;
 	Mouse.y += mme->yrel;
-	
+}
+
+void mouse_send_motion(int dx, int dy)
+{
+	d_event_mouse_moved event;
+
 	event.type = EVENT_MOUSE_MOVED;
-	event.dx = mme->xrel;
-	event.dy = mme->yrel;
+	event.dx = dx;
+	event.dy = dy;
 	event.dz = 0;		// handled in mouse_button_handler
 	
 	Mouse.old_delta_x = event.dx;
