@@ -56,6 +56,9 @@ jobs:
       shell: pwsh
       run: Get-ChildItem -Path buildd1,buildd2 -Recurse -Filter *.pdb | ForEach-Object { $_.FullName }
 
+    - name: Fetch tags
+      run: git fetch --depth=1 origin "+refs/tags/*:refs/tags/*"
+
     - name: Package D1 and D2
       shell: pwsh
       run: cmake "-DARCH=${{ matrix.arch }}" -P contrib/packaging/windows/build_package.cmake
@@ -72,9 +75,6 @@ jobs:
       with:
         name: msvc-${{ matrix.arch }}-${{ github.sha }}
         path: 'buildd?/main/*.*'
-
-    - name: Fetch tags
-      run: git fetch --depth=1 origin "+refs/tags/*:refs/tags/*"
 
     - name: Package symbols
       shell: pwsh

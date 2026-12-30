@@ -19,6 +19,9 @@ jobs:
       - name: Clone Repository
         uses: actions/checkout@v7
 
+      - name: Fetch tags
+        run: git fetch --depth=1 origin "+refs/tags/*:refs/tags/*"
+
       - name: Install dependencies
         run: |
           sudo apt-get update

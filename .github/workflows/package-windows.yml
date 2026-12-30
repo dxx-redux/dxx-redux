@@ -61,6 +61,11 @@ jobs:
       - name: List generated PDB files
         run: find buildd1 buildd2 -type f -name '*.pdb'
 
+      # Use the same git as the checkout step
+      - name: Fetch tags
+        shell: pwsh
+        run: git fetch --depth=1 origin "+refs/tags/*:refs/tags/*"
+
       - name: Package
         run: ./contrib/packaging/windows/build_package.sh
 

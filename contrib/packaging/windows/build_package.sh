@@ -1,14 +1,19 @@
 #!/bin/bash
 set -x
 
-GIT_HASH=$(git rev-parse --short HEAD)
+# Version tag of HEAD without the "v", or else the commit hash
+version=$(git tag --points-at HEAD --list "v*" | head -n 1)
+version=${version#v}
+if [ -z "$version" ]; then
+    version=$(git rev-parse --short HEAD)
+fi
 
 build_app() {
     builddir="$1"
     name="$2"
     prettyname="$3"
     
-    zipfilename="${prettyname}-win-${GIT_HASH}.zip"
+    zipfilename="${prettyname}-win-${version}.zip"
     outdir="${prettyname}"
     tmpdir="packagetemp"
     inipath="${name:0:2}/${name:0:3}-default.ini"

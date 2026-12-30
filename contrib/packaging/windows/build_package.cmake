@@ -22,21 +22,7 @@ get_filename_component(D1_BUILD_DIR "${D1_BUILD_DIR}" ABSOLUTE BASE_DIR "${DXX_S
 get_filename_component(D2_BUILD_DIR "${D2_BUILD_DIR}" ABSOLUTE BASE_DIR "${DXX_SOURCE_DIR}")
 get_filename_component(DXX_OUTPUT_DIR "${DXX_OUTPUT_DIR}" ABSOLUTE BASE_DIR "${DXX_SOURCE_DIR}")
 
-if(NOT DEFINED DXX_GIT_HASH OR NOT DXX_GIT_HASH)
-    find_program(GIT_EXECUTABLE git)
-    if(GIT_EXECUTABLE)
-        execute_process(
-            COMMAND "${GIT_EXECUTABLE}" rev-parse --short HEAD
-            WORKING_DIRECTORY "${DXX_SOURCE_DIR}"
-            OUTPUT_VARIABLE DXX_GIT_HASH
-            OUTPUT_STRIP_TRAILING_WHITESPACE
-            ERROR_QUIET
-        )
-    endif()
-endif()
-if(NOT DXX_GIT_HASH)
-    set(DXX_GIT_HASH unknown)
-endif()
+include("${CMAKE_CURRENT_LIST_DIR}/version.cmake")
 
 file(MAKE_DIRECTORY "${DXX_OUTPUT_DIR}")
 set(DXX_TEMP_DIR "${DXX_OUTPUT_DIR}/packagetemp")
@@ -51,7 +37,7 @@ function(build_package package_id pretty_name game_name build_dir)
     else()
         set(zip_suffix "")
     endif()
-    set(zip_file "${DXX_OUTPUT_DIR}/${pretty_name}-${DXX_GIT_HASH}${zip_suffix}.zip")
+    set(zip_file "${DXX_OUTPUT_DIR}/${pretty_name}-${DXX_VERSION}${zip_suffix}.zip")
 
     foreach(file_path IN ITEMS "${executable}"
         "${DXX_SOURCE_DIR}/COPYING.txt"
