@@ -73,12 +73,17 @@ jobs:
         name: msvc-${{ matrix.arch }}-${{ github.sha }}
         path: 'buildd?/main/*.*'
 
+    - name: Fetch tags
+      run: git fetch --depth=1 origin "+refs/tags/*:refs/tags/*"
+
+    - name: Package symbols
+      shell: pwsh
+      run: cmake "-DARCH=${{ matrix.arch }}" "-DDXX_OUTPUT_DIR=symbols" -P contrib/packaging/windows/build_symbols.cmake
+
     - name: Upload symbol artifact
       uses: actions/upload-artifact@v7
       with:
         name: msvc-symbols-${{ matrix.arch }}-${{ github.sha }}
-        path: |
-          buildd1/**/*.pdb
-          buildd2/**/*.pdb
+        path: 'symbols/*.zip'
         if-no-files-found: error
         retention-days: 90
