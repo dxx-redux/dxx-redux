@@ -20,6 +20,7 @@
 extern void key_handler(SDL_KeyboardEvent *event);
 extern void mouse_button_handler(SDL_MouseButtonEvent *mbe);
 extern void mouse_motion_handler(SDL_MouseMotionEvent *mme);
+extern void mouse_send_motion(int dx, int dy);
 extern void mouse_cursor_autohide();
 
 static int initialised=0;
@@ -30,6 +31,7 @@ void event_poll()
 	int clean_uniframe=1;
 	window *wind = window_get_front();
 	int idle = 1;
+	int mouse_dx = 0, mouse_dy = 0;
 	
 	// If the front window changes, exit this loop, otherwise unintended behavior can occur
 	// like pressing 'Return' really fast at 'Difficulty Level' causing multiple games to be started
@@ -55,7 +57,8 @@ void event_poll()
 				if (GameArg.CtlNoMouse)
 					break;
 				mouse_motion_handler((SDL_MouseMotionEvent *)&event);
-				idle = 0;
+				mouse_dx += event.motion.xrel;
+				mouse_dy += event.motion.yrel;
 				break;
 			case SDL_JOYBUTTONDOWN:
 			case SDL_JOYBUTTONUP:
@@ -86,6 +89,15 @@ void event_poll()
 				idle = 0;
 			} break;
 		}
+	}
+
+	// SDL2 generates a motion event for every mouse report, so there can be many per frame.
+	// The controls only use the last motion event of a frame, so combine them into one.
+	// Drop the motion if the front window changed, it wasn't meant for the new window.
+	if ((mouse_dx || mouse_dy) && wind == window_get_front())
+	{
+		mouse_send_motion(mouse_dx, mouse_dy);
+		idle = 0;
 	}
 
 	// Send the idle event if there were no other events
