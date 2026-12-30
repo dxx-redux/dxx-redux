@@ -473,6 +473,12 @@ grs_bitmap *bm_load_extra_objbitmap(char *name)
 {
 	Assert(N_ObjBitmaps < MAX_OBJ_BITMAPS);
 
+	if (extra_bitmap_num >= MAX_BITMAP_FILES)
+	{
+		con_printf(CON_URGENT, "Too many bitmaps to load exit model bitmap <%s>: %d already used by pig file, max is %d.\n", name, Num_bitmap_files, MAX_BITMAP_FILES);
+		return NULL;
+	}
+
 	{
 		ObjBitmaps[N_ObjBitmaps] = read_extra_bitmap_iff(name);
 
