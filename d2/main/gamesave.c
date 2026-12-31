@@ -716,6 +716,13 @@ void write_object(object *obj, short version, PHYSFS_file *f)
 
 extern int remove_trigger_num(int trigger_num);
 
+// stops the game if a level has more of something than its array can hold
+void check_level_count(const char *what, int num, int max)
+{
+	if (num < 0 || num > max)
+		Error("This level has %d %s (maximum is %d).\n", num, what, max);
+}
+
 // --------------------------------------------------------------------
 // Load game 
 // Loads all the relevant data for a level.
@@ -778,6 +785,13 @@ int load_game_data(PHYSFS_file *LoadFile)
 		Num_static_lights = 0;
 		num_delta_lights = 0;
 	}
+
+	check_level_count("objects", gs_num_objects, MAX_OBJECTS);
+	check_level_count("walls", Num_walls, MAX_WALLS);
+	check_level_count("triggers", Num_triggers, MAX_TRIGGERS);
+	check_level_count("matcens", Num_robot_centers, MAX_ROBOT_CENTERS);
+	check_level_count("static lights", Num_static_lights, MAX_DL_INDICES);
+	check_level_count("delta lights", num_delta_lights, MAX_DELTA_LIGHTS);
 
 	if (game_top_fileinfo_version >= 31) //load mine filename
 		// read newline-terminated string, not sure what version this changed.
@@ -1289,7 +1303,7 @@ int load_level(const char * filename_passed)
 		int i;
 
 		Num_flickering_lights = PHYSFSX_readInt(LoadFile);
-		Assert((Num_flickering_lights >= 0) && (Num_flickering_lights < MAX_FLICKERING_LIGHTS));
+		check_level_count("flickering lights", Num_flickering_lights, MAX_FLICKERING_LIGHTS);
 		for (i = 0; i < Num_flickering_lights; i++)
 			flickering_light_read(&Flickering_lights[i], LoadFile);
 	}

@@ -718,6 +718,13 @@ void write_object(object *obj, PHYSFS_file *f)
 }
 #endif
 
+// stops the game if a level has more of something than its array can hold
+void check_level_count(const char *what, int num, int max)
+{
+	if (num < 0 || num > max)
+		Error("This level has %d %s (maximum is %d).\n", num, what, max);
+}
+
 // --------------------------------------------------------------------
 // Load game 
 // Loads all the relevant data for a level.
@@ -768,6 +775,11 @@ int load_game_data(PHYSFS_file *LoadFile)
 
 	Num_robot_centers = PHYSFSX_readInt(LoadFile);
 	PHYSFSX_fseek(LoadFile, 4, SEEK_CUR);
+
+	check_level_count("objects", gs_num_objects, MAX_OBJECTS);
+	check_level_count("walls", Num_walls, MAX_WALLS);
+	check_level_count("triggers", Num_triggers, MAX_TRIGGERS);
+	check_level_count("matcens", Num_robot_centers, MAX_ROBOT_CENTERS);
 
 	if (game_top_fileinfo_version >= 31) //load mine filename
 		// read newline-terminated string, not sure what version this changed.

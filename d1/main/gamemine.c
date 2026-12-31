@@ -520,13 +520,13 @@ int load_mine_data_compiled(PHYSFS_file *LoadFile)
 		Num_vertices = PHYSFSX_readShort(LoadFile);
 	else
 		Num_vertices = PHYSFSX_readInt(LoadFile);
-	Assert( Num_vertices <= MAX_VERTICES );
+	check_level_count("vertices", Num_vertices, MAX_VERTICES);
 	
 	if (New_file_format_load)
 		Num_segments = PHYSFSX_readShort(LoadFile);
 	else
 		Num_segments = PHYSFSX_readInt(LoadFile);
-	Assert( Num_segments <= MAX_SEGMENTS );
+	check_level_count("segments", Num_segments, MAX_SEGMENTS);
 	
 	for (i = 0; i < Num_vertices; i++)
 		PHYSFSX_readVector( &(Vertices[i]), LoadFile);

@@ -26,6 +26,7 @@ void SaveGame(void);
 int get_level_name(void);
 
 extern int load_level(const char *filename);
+void check_level_count(const char *what, int num, int max);
 extern int save_level(char *filename);
 
 extern char Gamesave_current_filename[PATH_MAX];
