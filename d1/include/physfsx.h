@@ -101,16 +101,16 @@ static inline int PHYSFSX_readString(PHYSFS_file *file, char *s, int size)
 	return len;
 }
 
-static inline int PHYSFSX_gets(PHYSFS_file *file, char *s)
+// Reads a line including its line break. n is the size of s, with the closing zero; the rest of a longer line is skipped.
+static inline int PHYSFSX_gets(PHYSFS_file *file, char *s, size_t n)
 {
-	char *ptr = s;
+	size_t len = 0;
+	char c = 0;
 
-	if (PHYSFS_eof(file))
-		*ptr = 0;
-	else
-		do
-			PHYSFS_read(file, ptr, 1, 1);
-		while (!PHYSFS_eof(file) && *ptr++ != '\n');
+	while (c != '\n' && PHYSFS_read(file, &c, 1, 1) == 1)
+		if (len < n - 1)
+			s[len++] = c;
+	s[len] = 0;
 
 	return strlen(s);
 }
