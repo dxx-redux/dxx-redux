@@ -40,6 +40,7 @@
 #include "mouse.h"
 #include "newmenu.h"
 #include "update.h"
+#include "vers_id.h"
 
 #define GAME "d1x-redux" // the program's name, and how the names of its downloads start
 #define SITE "github.com"
@@ -65,7 +66,7 @@ static const char *newer(void)
 	static char text[20];
 	int n = newest;
 
-	if (n <= number(DXX_FULL_VERSION)) // VERSION never has the third number
+	if (n <= number(VERSION))
 		return NULL;
 	snprintf(text, sizeof(text), n % 1000 ? "%d.%d.%d" : "%d.%d", n / 1000000, n / 1000 % 1000, n % 1000);
 	return text;
@@ -474,25 +475,25 @@ typedef struct job
 
 static const char *volatile problem; // for the log
 
-static int download(job *j, const WCHAR *kind, const WCHAR *file, DWORD *status)
+// Downloads the zip for this kind of program, see "Making a release" in README.md
+static int download(job *j, const WCHAR *file)
 {
 	static BYTE part[65536];
 	WCHAR page[200];
 	HANDLE f;
-	DWORD total = 0, size = sizeof(DWORD), have = 0, n, written;
+	DWORD status = 0, total = 0, size = sizeof(DWORD), have = 0, n, written;
 	int ok, length = _snwprintf(page, sizeof(page) / sizeof(*page), L"" RELEASES "/download/v%hs/" GAME "-%hs%ls.zip",
-		j->version, j->version, kind);
+		j->version, j->version, sizeof(void *) == 4 ? L"-x86" : L"");
 	web w;
 
-	*status = 0;
 	if (length <= 0 || length >= (int)(sizeof(page) / sizeof(*page)))
 		return 0;
 	f = CreateFileW(file, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 	if (f == INVALID_HANDLE_VALUE)
 		return 0;
 	ok = web_open(&w, L"GET", page, 0) &&
-		WinHttpQueryHeaders(w.page, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, NULL, status, &size, NULL) &&
-		*status == 200 && (size = sizeof(DWORD)) &&
+		WinHttpQueryHeaders(w.page, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, NULL, &status, &size, NULL) &&
+		status == 200 && (size = sizeof(DWORD)) &&
 		WinHttpQueryHeaders(w.page, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, NULL, &total, &size, NULL) && total;
 	while (ok && have < total)
 	{
@@ -504,24 +505,6 @@ static int download(job *j, const WCHAR *kind, const WCHAR *file, DWORD *status)
 	}
 	web_close(&w);
 	return CloseHandle(f) && ok && have == total;
-}
-
-// The zip for this kind of program, see "Making a release" in README.md
-static int download_right_one(job *j, const WCHAR *file)
-{
-	DWORD status;
-
-	if (sizeof(void *) == 4)
-		return download(j, L"-win-32bit", file, &status);
-	// SDL's own last version is 1.2.15, sdl12-compat starts at 1.2.50. Not every release has a zip with that
-	if (SDL_Linked_Version()->patch >= 50)
-	{
-		if (download(j, L"-sdl12compat", file, &status))
-			return 1;
-		if (status != 404)
-			return 0;
-	}
-	return download(j, L"", file, &status);
 }
 
 static int get_zip(void *data)
@@ -543,7 +526,7 @@ static int get_zip(void *data)
 	if (tidy(old_belong()))
 	{
 		problem = "the download failed";
-		if (!j->stop && join(file, here, UPDATE, ZIP) && download_right_one(j, file))
+		if (!j->stop && join(file, here, UPDATE, ZIP) && download(j, file))
 		{
 			j->state = GOT_IT; // the folder stays claimed
 			return 0;

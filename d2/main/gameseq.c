@@ -232,9 +232,9 @@ gameseq_init_network_players()
 	if (Game_mode & GM_MULTI) {
 		// Ensure we have 8 starting locations, even if there aren't 8 in the file.  This makes observer mode work in all levels.
 		for (; k < MAX_PLAYERS; k++) {
-			Player_init[k].pos = Objects[k % NumNetPlayerPositions].pos;
-			Player_init[k].orient = Objects[k % NumNetPlayerPositions].orient;
-			Player_init[k].segnum = Objects[k % NumNetPlayerPositions].segnum;
+			Player_init[k].pos = Player_init[k % NumNetPlayerPositions].pos;
+			Player_init[k].orient = Player_init[k % NumNetPlayerPositions].orient;
+			Player_init[k].segnum = Player_init[k % NumNetPlayerPositions].segnum;
 
 			i = obj_create(OBJ_PLAYER, k, Player_init[k].segnum, &Player_init[k].pos,
 				&Player_init[k].orient, Polygon_models[Player_ship->model_num].rad,

@@ -31,7 +31,11 @@ build_app() {
     srcdir="${name:0:2}"
     contents="${prettyname}.app/Contents"
 
-    zipfilename="${name}-${version}-mac.zip"
+    arch=$(lipo -archs $builddir/$name | tr -d '[:space:]')
+    if [ "$arch" = "x86_64" ]; then
+        arch="intel"
+    fi
+    zipfilename="${name}-${version}-mac-${arch}.zip"
 
     mkdir -p $contents/MacOS
     mkdir -p $contents/Resources
@@ -39,10 +43,11 @@ build_app() {
     cp -p $builddir/$name $contents/MacOS
     cp -p $srcdir/arch/cocoa/Info.plist $contents
     cp -p $srcdir/arch/cocoa/${name}.icns $contents/Resources
+    cp -p $srcdir/${name:0:3}-default.ini COPYING.txt ChangeLog.txt $contents/Resources
     echo -n "APPL${appltag}" > $contents/PkgInfo
 
     dylibbundler -ns -od -b -x $contents/MacOS/$name -d $contents/libs \
-        -s $builddir/../_deps/sdl_mixer-1.2-cmake-build
+        -s thirdparty/deps/install/lib
 
     # SDL2 is loaded dynamically by sdl12-compat
     sdl2=libSDL2-2.0.0.dylib

@@ -1,3 +1,17 @@
+2026-12-30 Redux 1.2
+General:
+- Support for custom hires weapon and powerup textures
+- Improved joystick support
+- Improved level compatibility and demo fidelity
+Multiplayer:
+- Added New Spawn Location Algorithm option for fairer respawn locations
+- Added Rebalanced Weapons (beta) option in D2
+- Added Autoselect Only Once option
+- Confirmed Hit Sparks is now always enabled
+Single player:
+- Load custom sounds from mission hog if present
+- Fixed V-HAM robot properties with exit sequences
+
 2025-01-25 Redux 1.1
 General:
 - Automatic demo improvements

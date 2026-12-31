@@ -647,6 +647,59 @@ void ClipRank (ubyte *rank)
 		*rank = 0;
 }
 
+// Copy up to len characters of text from a packet to dest, which must have room
+// for one more. The sender may have left out the final zero, or put in codes that
+// change the color or spacing of the text after it.
+void multi_copy_text (char *dest, const void *src, int len)
+{
+	int i;
+
+	memcpy(dest, src, len);
+	dest[len] = 0;
+	for (i = 0; dest[i]; i++)
+		if ((ubyte)dest[i] < ' ' && dest[i] != '\t')
+			dest[i] = ' ';
+}
+
+// The host or a preset file can set these to anything. Keep the ones used as
+// an index or a divisor within their limits.
+void multi_check_netgame (netgame_info *ng)
+{
+	int i;
+
+	for (i = 0; i < MAX_PLAYERS+4; i++)
+	{
+		ClipRank (&ng->players[i].rank);
+		if (ng->players[i].color > 7)
+			ng->players[i].color = i % MAX_PLAYERS;
+		if (ng->players[i].missilecolor > 7)
+			ng->players[i].missilecolor = ng->players[i].color;
+	}
+
+	for (i = 0; i < MAX_PLAYERS; i++)
+		if (ng->locations[i] < 0 || ng->locations[i] >= MAX_PLAYERS)
+			ng->locations[i] = i;
+
+	for (i = 0; i < 2; i++)
+		if (ng->team_color[i] > 8)
+			ng->team_color[i] = 8;	// default color
+
+	if (ng->difficulty >= NDL)
+		ng->difficulty = NDL-1;
+	if (ng->numplayers > MAX_PLAYERS)
+		ng->numplayers = MAX_PLAYERS;
+	if (ng->max_numplayers > MAX_PLAYERS)
+		ng->max_numplayers = MAX_PLAYERS;
+	if (ng->max_numobservers > MAX_OBSERVERS)
+		ng->max_numobservers = MAX_OBSERVERS;
+	if (ng->PacketsPerSec < 1)
+		ng->PacketsPerSec = 20;
+	if (ng->HomingUpdateRate < 1)
+		ng->HomingUpdateRate = 25;
+	if (ng->GaussAmmoStyle > GAUSS_STYLE_STEADY_RESPAWNING)
+		ng->GaussAmmoStyle = GAUSS_STYLE_STEADY_RECHARGING;
+}
+
 //
 //  Functions that replace what used to be macros
 //
@@ -2198,7 +2251,14 @@ multi_do_fire(const ubyte *buf)
 
 void multi_do_message(const ubyte* cbuf)
 {
-	const char *buf = (const char *)cbuf;
+	char text[MAX_MESSAGE_LEN+3];
+	const char *buf = text;
+
+	if (cbuf[1] >= MAX_PLAYERS)
+		return;
+
+	memcpy(text, cbuf, 2);
+	multi_copy_text(text+2, cbuf+2, MAX_MESSAGE_LEN);
 
 	if (is_observer() && !PlayerCfg.ObsPlayerChat[get_observer_game_mode()]) {
 		multi_sending_message[(int)buf[1]] = 0;
@@ -2282,9 +2342,10 @@ void multi_do_obs_message(const ubyte* cbuf)
 		return;
 	}
 
-	const char* buf = (const char*)cbuf;
+	char text[CALLSIGN_LEN+2+MAX_MESSAGE_LEN+1];	// "name: message"
 
-	HUD_init_message(HM_MULTI, "%c%c%s", CC_COLOR, BM_XRGB(8, 8, 32), buf + 2);
+	multi_copy_text(text, cbuf+2, sizeof(text)-1);
+	HUD_init_message(HM_MULTI, "%c%c%s", CC_COLOR, BM_XRGB(8, 8, 32), text);
 }
 
 void
@@ -6008,8 +6069,12 @@ void multi_send_ranking ()
 void multi_do_ranking (const ubyte *buf)
 {
 	char rankstr[20];
-	char pnum=buf[1];
-	char rank=buf[2];
+	ubyte pnum=buf[1];
+	ubyte rank=buf[2];
+
+	if (pnum >= MAX_PLAYERS)
+		return;
+	ClipRank (&rank);
 
 	if (Netgame.players[(int)pnum].rank<rank)
 		strcpy (rankstr,"promoted");
@@ -6402,12 +6467,12 @@ void multi_send_obs_update(ubyte event, ubyte event_data) {
 void multi_do_obs_update(const ubyte *buf) {
 	if(multi_i_am_master()) { return; }
 
-	Netgame.numobservers = buf[3];
+	Netgame.numobservers = min(buf[3], MAX_OBSERVERS);
 	if(Netgame.max_numobservers < Netgame.numobservers) {
 		Netgame.max_numobservers = Netgame.numobservers;
 	}
 	for(int i = 0; i < Netgame.max_numobservers; i++) {
-		memcpy(&Netgame.observers[i].callsign, &buf[4+i*8], 8); 
+		multi_copy_text(Netgame.observers[i].callsign, &buf[4+i*8], 8);
 	}
 
 	// Someone joined

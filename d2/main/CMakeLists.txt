@@ -75,8 +75,7 @@ include_directories(${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/arch/include
 target_compile_definitions(d2x-redux PUBLIC
     DXX_VERSION_MAJORi=${PROJECT_VERSION_MAJOR}
     DXX_VERSION_MINORi=${PROJECT_VERSION_MINOR}
-    DXX_VERSION_MICROi=$<IF:$<BOOL:${PROJECT_VERSION_MICRO}>,${PROJECT_VERSION_MICRO},0>
-    $<$<COMPILE_LANGUAGE:C>:DXX_FULL_VERSION="${PROJECT_VERSION}">
+    DXX_VERSION_MICROi=$<IF:$<BOOL:${PROJECT_VERSION_PATCH}>,${PROJECT_VERSION_PATCH},0>
     )
 
 include(CheckTypeSize)
@@ -109,7 +108,15 @@ if(WIN32)
         ${CMAKE_SOURCE_DIR}/arch/win32/d2x-rebirth.ico
         ${CMAKE_SOURCE_DIR}/arch/win32/d2x-rebirth.rc
         )
-    set(CMAKE_EXE_LINKER_FLAGS_DEBUG "${CMAKE_EXE_LINKER_FLAGS_DEBUG} /NODEFAULTLIB:msvcrt.lib")
+    # Version resource
+    set(DXX_RC_VERSION_PATCH 0)
+    if(PROJECT_VERSION_PATCH)
+        set(DXX_RC_VERSION_PATCH ${PROJECT_VERSION_PATCH})
+    endif()
+    set(DXX_RC_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${DXX_RC_VERSION_PATCH}")
+    set(DXX_RC_VERSION_COMMA "${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${DXX_RC_VERSION_PATCH},0")
+    configure_file(${CMAKE_SOURCE_DIR}/arch/win32/version.rc.in ${CMAKE_CURRENT_BINARY_DIR}/version.rc @ONLY)
+    target_sources(d2x-redux PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/version.rc)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
         # The manifest has to be included through the .rc for compatibility with MSYS. However
         # MSVC will automatically generate a manifest using this method - which will cause a
@@ -122,30 +129,34 @@ if(WIN32)
         endif()
     endif()
 
-    install(FILES
-        ${PROJECT_BINARY_DIR}/main/SDL.dll
-        ${PROJECT_BINARY_DIR}/main/physfs.dll
-        DESTINATION .)
-    if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-        install(FILES ${PROJECT_BINARY_DIR}/main/zlibd1.dll DESTINATION .)
+    if(DXX_VENDOR_DLLS OR VENDORED_SDL12_COMPAT)
+        dxx_copy_vendor_dlls(d2x-redux)
     else()
-        install(FILES ${PROJECT_BINARY_DIR}/main/zlib1.dll DESTINATION .)
-    endif()
-    if(SDLMIXER)
-        install(FILES ${PROJECT_BINARY_DIR}/main/SDL_mixer.dll DESTINATION .)
-    endif()
-    if(OPENGL)
+        install(FILES
+            ${PROJECT_BINARY_DIR}/main/SDL.dll
+            ${PROJECT_BINARY_DIR}/main/physfs.dll
+            DESTINATION .)
         if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-            install(FILES ${PROJECT_BINARY_DIR}/main/glew32d.dll DESTINATION .)
+            install(FILES ${PROJECT_BINARY_DIR}/main/zlibd1.dll DESTINATION .)
         else()
-            install(FILES ${PROJECT_BINARY_DIR}/main/glew32.dll DESTINATION .)
+            install(FILES ${PROJECT_BINARY_DIR}/main/zlib1.dll DESTINATION .)
         endif()
-    endif()
-    if(PNG)
-        if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-            install(FILES ${PROJECT_BINARY_DIR}/main/libpng16d.dll DESTINATION .)
-        else()
-            install(FILES ${PROJECT_BINARY_DIR}/main/libpng16.dll DESTINATION .)
+        if(SDLMIXER)
+            install(FILES ${PROJECT_BINARY_DIR}/main/SDL_mixer.dll DESTINATION .)
+        endif()
+        if(OPENGL)
+            if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+                install(FILES ${PROJECT_BINARY_DIR}/main/glew32d.dll DESTINATION .)
+            else()
+                install(FILES ${PROJECT_BINARY_DIR}/main/glew32.dll DESTINATION .)
+            endif()
+        endif()
+        if(PNG)
+            if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+                install(FILES ${PROJECT_BINARY_DIR}/main/libpng16d.dll DESTINATION .)
+            else()
+                install(FILES ${PROJECT_BINARY_DIR}/main/libpng16.dll DESTINATION .)
+            endif()
         endif()
     endif()
 endif()
@@ -172,24 +183,20 @@ if(OPENGL)
 endif()
 if(PNG)
     find_package(PNG REQUIRED)
+    list(APPEND EXTRA_LIBRARIES PNG::PNG)
 endif()
 target_include_directories(d2x-redux PUBLIC ${SDL_INCLUDE_DIR} ${PHYSFS_INCLUDE_DIR})
 target_link_libraries(d2x-redux PRIVATE 2d 3d arch_sdl iff libmve maths mem misc texmap)
-target_link_libraries(d2x-redux PUBLIC ${OPENGL_LIBRARY} ${SDL_LIBRARY} ${SDL_MIXER_LIBRARY} ${PHYSFS_LIBRARY} ${PNG_LIBRARY} ${EXTRA_LIBRARIES})
+target_link_libraries(d2x-redux PUBLIC ${OPENGL_LIBRARY} ${SDL_LIBRARY} ${SDL_MIXER_LIBRARY} ${PHYSFS_LIBRARY} ${EXTRA_LIBRARIES})
 target_sources(d2x-redux PRIVATE vers_id.c)
 install(TARGETS d2x-redux RUNTIME DESTINATION .)
-if(SDLMIXER AND MSVC AND NOT VCPKG_PREFIX STREQUAL "")
-    find_file(MPG123 NAMES mpg123.dll REQUIRED PATHS ${VCPKG_PREFIX}/bin)
-    find_file(FLAC NAMES flac.dll REQUIRED PATHS ${VCPKG_PREFIX}/bin)
-    find_file(MIKMOD NAMES mikmod.dll REQUIRED PATHS ${VCPKG_PREFIX}/bin)
-    find_file(OGG NAMES ogg.dll REQUIRED PATHS ${VCPKG_PREFIX}/bin)
-    find_file(VORBIS NAMES vorbis.dll REQUIRED PATHS ${VCPKG_PREFIX}/bin)
-    find_file(VORBISFILE NAMES vorbisfile.dll REQUIRED PATHS ${VCPKG_PREFIX}/bin)
 
-    foreach (lib IN LISTS MPG123 FLAC MIKMOD OGG VORBIS VORBISFILE)
-        add_custom_command(TARGET d2x-redux POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${lib}"
-                $<TARGET_FILE_DIR:d2x-redux>)
-    endforeach(name)
+if(MSVC AND NOT "${VCPKG_INSTALLED_DIR}" STREQUAL "" AND NOT "${VCPKG_TARGET_TRIPLET}" STREQUAL "")
+    find_file(SDL2FILE NAMES SDL2.dll REQUIRED
+        PATHS "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin"
+        NO_DEFAULT_PATH)
+    add_custom_command(TARGET d2x-redux POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${SDL2FILE}"
+            $<TARGET_FILE_DIR:d2x-redux>)
 endif()
