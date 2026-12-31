@@ -87,18 +87,18 @@ static inline void PHYSFSX_readAngleVecX(PHYSFS_file *file, vms_angvec *v, int s
 	v->h = PHYSFSX_readSXE16(file, swap);
 }
 
-static inline int PHYSFSX_readString(PHYSFS_file *file, char *s)
+// reads up to and including the zero that ends the string, but keeps only what fits into s
+static inline int PHYSFSX_readString(PHYSFS_file *file, char *s, int size)
 {
-	char *ptr = s;
+	int len = 0;
+	char c;
 
-	if (PHYSFS_eof(file))
-		*ptr = 0;
-	else
-		do
-			PHYSFS_read(file, ptr, 1, 1);
-		while (!PHYSFS_eof(file) && *ptr++ != 0);
+	while (PHYSFS_read(file, &c, 1, 1) == 1 && c != 0)
+		if (len < size - 1)
+			s[len++] = c;
+	s[len] = 0;
 
-	return strlen(s);
+	return len;
 }
 
 static inline int PHYSFSX_gets(PHYSFS_file *file, char *s)
