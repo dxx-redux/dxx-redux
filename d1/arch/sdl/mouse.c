@@ -130,8 +130,9 @@ void mouse_button_handler(SDL_MouseButtonEvent *mbe)
 void mouse_motion_handler(SDL_MouseMotionEvent *mme)
 {
 	Mouse.cursor_time = timer_query();
-	Mouse.x += mme->xrel;
-	Mouse.y += mme->yrel;
+	// Use the absolute position: with SDL2 the relative motion does not add up to it (e.g. on window enter or warp)
+	Mouse.x = mme->x;
+	Mouse.y = mme->y;
 }
 
 void mouse_send_motion(int dx, int dy)
