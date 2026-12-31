@@ -209,7 +209,7 @@ static inline char * PHYSFSX_fgets(char *buf, size_t n, PHYSFS_file *const fp)
 		} while (c == 13);
 		if (c == 13)    // because cr-lf is a bad thing on the mac
 			c = '\n';   // and anyway -- 0xod is CR on mac, not 0x0a
-		if (c == '\n')
+		if (c == '\n' || c == EOF)
 			break;
 		*p++ = c;
 	}
