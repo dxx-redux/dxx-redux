@@ -125,6 +125,41 @@ void digi_mixer_free_channel(int channel_num)
 }
 
 /*
+ * Resample like SDL 1.2 did: repeat each sample, without any interpolation.
+ * SDL2 (used through sdl12-compat) interpolates, which makes the sounds duller.
+ * Converts unsigned 8-bit mono to AUDIO_S16 stereo. Returns 0 if the conversion isn't
+ * supported (rates don't differ by a power of 2) or out of memory.
+ */
+static int mixdigi_convert_originaldxx(Mix_Chunk *chunk, const Uint8 *data, Uint32 dlen, int freq, int out_freq)
+{
+	Sint16 *buf, *dst;
+	Uint32 i;
+	int j, mult = 1;
+
+	if (freq <= 0)
+		return 0;
+	while (freq * mult < out_freq)
+		mult *= 2;
+	if (freq * mult != out_freq)
+		return 0;
+
+	if (!(buf = malloc(dlen * mult * 2 * sizeof(*buf))))
+		return 0;
+
+	dst = buf;
+	for (i = 0; i < dlen; i++)
+	{
+		Sint16 sample = (Sint16)SDL_SwapLE16((Uint16)((data[i] ^ 0x80) << 8)); // AUDIO_S16 is little endian
+		for (j = 0; j < mult * 2; j++)
+			*dst++ = sample;
+	}
+
+	chunk->abuf = (Uint8 *)buf;
+	chunk->alen = dlen * mult * 2 * sizeof(*buf);
+	return 1;
+}
+
+/*
  * Play-time conversion. Performs output conversion only once per sound effect used.
  * Once the sound sample has been converted, it is cached in SoundChunks[]
  */
@@ -141,15 +176,21 @@ void mixdigi_convert_sound(int i)
 	if (data)
 	{
 		if (MIX_DIGI_DEBUG) con_printf(CON_DEBUG,"converting %d (%d)\n", i, dlen);
-		SDL_BuildAudioCVT(&cvt, AUDIO_U8, 1, freq, MIX_OUTPUT_FORMAT, MIX_OUTPUT_CHANNELS, digi_sample_rate);
 
-		cvt.buf = malloc(dlen * cvt.len_mult);
-		cvt.len = dlen;
-		memcpy(cvt.buf, data, dlen);
-		if (SDL_ConvertAudio(&cvt)) con_printf(CON_DEBUG,"conversion of %d failed\n", i);
+		if (!GameCfg.OriginalDXXResample || MIX_OUTPUT_FORMAT != AUDIO_S16 || MIX_OUTPUT_CHANNELS != 2 ||
+			!mixdigi_convert_originaldxx(&SoundChunks[i], data, dlen, freq, digi_sample_rate))
+		{
+			SDL_BuildAudioCVT(&cvt, AUDIO_U8, 1, freq, MIX_OUTPUT_FORMAT, MIX_OUTPUT_CHANNELS, digi_sample_rate);
 
-		SoundChunks[i].abuf = cvt.buf;
-		SoundChunks[i].alen = cvt.len_cvt;
+			cvt.buf = malloc(dlen * cvt.len_mult);
+			cvt.len = dlen;
+			memcpy(cvt.buf, data, dlen);
+			if (SDL_ConvertAudio(&cvt)) con_printf(CON_DEBUG,"conversion of %d failed\n", i);
+
+			SoundChunks[i].abuf = cvt.buf;
+			SoundChunks[i].alen = cvt.len_cvt;
+		}
+
 		SoundChunks[i].allocated = 1;
 		SoundChunks[i].volume = 128; // Max volume = 128
 	}
@@ -241,3 +282,13 @@ int digi_mixer_get_max_channels() { return digi_max_channels; }
 #ifndef NDEBUG
 void digi_mixer_debug() {}
 #endif
+
+void digi_mixer_free_cached_sounds()
+{
+	for (int i = 0; i < MAX_SOUNDS; i++)
+		if (SoundChunks[i].allocated) {
+			free(SoundChunks[i].abuf);
+			SoundChunks[i].abuf = NULL;
+			SoundChunks[i].allocated = 0;
+		}
+}

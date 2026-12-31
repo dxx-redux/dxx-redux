@@ -701,6 +701,27 @@ void digi_resume_digi_sounds()
 	digi_unpause_looping_sound();
 }
 
+// Drop all converted sounds, so they're converted again with the current settings.
+// Everything is stopped first because playing channels use the converted data.
+// Set restart if the game is running, to start the looping sounds again right away.
+// Otherwise they stay stopped: digi_resume_digi_sounds() is called when the game continues, but
+// that only starts a linked sound again once its volume changes.
+void digi_reconvert_sounds(int restart)
+{
+	int i;
+
+	digi_pause_digi_sounds();
+	digi_free_cached_sounds();
+
+	if (!restart)
+		return;
+
+	// digi_sync_sounds() only starts a stopped sound when its volume changes
+	for (i=0; i<MAX_SOUND_OBJECTS; i++ )
+		SoundObjects[i].volume = 0;
+	digi_resume_digi_sounds();
+}
+
 // Called by the code in digi.c when another sound takes this sound object's
 // slot because the sound was done playing.
 void digi_end_soundobj(int i)

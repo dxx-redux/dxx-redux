@@ -60,6 +60,7 @@ extern int digi_is_sound_playing(int soundno);
 
 extern void digi_pause_digi_sounds();
 extern void digi_resume_digi_sounds();
+extern void digi_reconvert_sounds(int restart);
 
 extern void digi_set_max_channels(int n);
 extern int digi_get_max_channels();
@@ -113,6 +114,8 @@ extern void digi_start_sound_queued( short soundnum, fix volume );
 extern int digi_volume;
 extern int digi_sample_rate;
 void digi_select_system(int);
+
+void digi_free_cached_sounds();
 
 #ifdef _WIN32
 // Windows native-MIDI stuff.

@@ -29,6 +29,7 @@ typedef struct Cfg
 	ubyte DigiVolume;
 	ubyte MusicVolume;
 	int ReverseStereo;
+	int OriginalDXXResample;
 	int OrigTrackOrder;
 	int MusicType;
 	int CMLevelMusicPlayOrder;

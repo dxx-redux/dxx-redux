@@ -39,6 +39,7 @@ struct Cfg GameCfg;
 static const char DigiVolumeStr[] = "DigiVolume";
 static const char MusicVolumeStr[] = "MusicVolume";
 static const char ReverseStereoStr[] = "ReverseStereo";
+static const char OriginalDXXResampleStr[] = "OriginalDXXResample";
 static const char OrigTrackOrderStr[] = "OrigTrackOrder";
 static const char MusicTypeStr[] = "MusicType";
 static const char CMLevelMusicPlayOrderStr[] = "CMLevelMusicPlayOrder";
@@ -75,6 +76,7 @@ int ReadConfigFile()
 	GameCfg.DigiVolume = 8;
 	GameCfg.MusicVolume = 8;
 	GameCfg.ReverseStereo = 0;
+	GameCfg.OriginalDXXResample = 0;
 	GameCfg.OrigTrackOrder = 0;
 	GameCfg.MusicType = MUSIC_TYPE_BUILTIN;
 	GameCfg.CMLevelMusicPlayOrder = MUSIC_CM_PLAYORDER_CONT;
@@ -137,6 +139,8 @@ int ReadConfigFile()
 				GameCfg.MusicVolume = strtol(value, NULL, 10);
 			else if (!strcmp(token, ReverseStereoStr))
 				GameCfg.ReverseStereo = strtol(value, NULL, 10);
+			else if (!strcmp(token, OriginalDXXResampleStr))
+				GameCfg.OriginalDXXResample = strtol(value, NULL, 10);
 			else if (!strcmp(token, OrigTrackOrderStr))
 				GameCfg.OrigTrackOrder = strtol(value, NULL, 10);
 			else if (!strcmp(token, MusicTypeStr))
@@ -253,6 +257,7 @@ int WriteConfigFile()
 	PHYSFSX_printf(infile, "%s=%d\n", DigiVolumeStr, GameCfg.DigiVolume);
 	PHYSFSX_printf(infile, "%s=%d\n", MusicVolumeStr, GameCfg.MusicVolume);
 	PHYSFSX_printf(infile, "%s=%d\n", ReverseStereoStr, GameCfg.ReverseStereo);
+	PHYSFSX_printf(infile, "%s=%d\n", OriginalDXXResampleStr, GameCfg.OriginalDXXResample);
 	PHYSFSX_printf(infile, "%s=%d\n", OrigTrackOrderStr, GameCfg.OrigTrackOrder);
 	PHYSFSX_printf(infile, "%s=%d\n", MusicTypeStr, GameCfg.MusicType);
 	PHYSFSX_printf(infile, "%s=%d\n", CMLevelMusicPlayOrderStr, GameCfg.CMLevelMusicPlayOrder);
