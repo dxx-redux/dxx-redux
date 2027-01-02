@@ -48,7 +48,8 @@
 #define LATEST RELEASES "/latest"
 #define TAG "/releases/tag/v"
 
-static volatile int newest; // one number, so the menu can read it while the other thread writes it
+static char newest_name[20]; // what's after the v in its tag. The download needs it as it is: 1.3.0 isn't 1.3 there
+static volatile int newest; // its number(), written last, so the menu can read both while the other thread writes them
 
 // 1.1 is 1001000 and 1.1.2 is 1001002. 0 if it isn't a version
 static int number(const char *version)
@@ -63,13 +64,7 @@ static int number(const char *version)
 // The newer version's name, or NULL: there's none, no answer yet, or no internet
 static const char *newer(void)
 {
-	static char text[20];
-	int n = newest;
-
-	if (n <= number(VERSION))
-		return NULL;
-	snprintf(text, sizeof(text), n % 1000 ? "%d.%d.%d" : "%d.%d", n / 1000000, n / 1000 % 1000, n % 1000);
-	return text;
+	return newest > number(VERSION) ? newest_name : NULL;
 }
 
 #ifdef _WIN32
@@ -869,8 +864,8 @@ static int look(void *unused)
 	(void)unused;
 	ask(answer, sizeof(answer));
 	tidy_at_start(); // before newest is known, so the player can't have asked for another update
-	if ((tag = strstr(answer, TAG)))
-		newest = number(tag + strlen(TAG));
+	if ((tag = strstr(answer, TAG)) && sscanf(tag + strlen(TAG), "%19[0-9A-Za-z._-]", newest_name) == 1)
+		newest = number(newest_name);
 	return 0;
 }
 
