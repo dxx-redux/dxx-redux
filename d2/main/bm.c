@@ -512,6 +512,7 @@ int load_exit_models()
 
 	bm_free_extra_models();
 	bm_free_extra_objbitmaps();
+	Robot_replacements_loaded = 1; // extra robots are gone now, even if loading fails below, so they need to be reloaded
 
 	start_num = N_ObjBitmaps;
 	if (!bm_load_extra_objbitmap("steel1.bbm") ||
@@ -593,8 +594,6 @@ int load_exit_models()
 		con_printf(CON_NORMAL, "Can't load exit models!\n");
 		return 0;
 	}
-
-	Robot_replacements_loaded = 1; // indicate extra robots need to be reloaded
 
 	return 1;
 }
