@@ -939,9 +939,7 @@ void Laser_do_weapon_sequence(object *obj, int doHomerFrame, fix idealHomerFrame
 
 	if (obj->lifeleft < 0 ) {		// We died of old age
 		obj->flags |= OF_SHOULD_BE_DEAD;
-		if ( Weapon_info[obj->id].damage_radius )
-			explode_badass_weapon(obj);
-		return;
+		return;							// object_move_one makes it explode
 	}
 
 	//delete weapons that are not moving
