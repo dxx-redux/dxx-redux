@@ -736,8 +736,10 @@ void do_physics_sim(object *obj)
 
 					if (obj->mtype.phys_info.flags&PF_PERSISTENT || (old_vel.x == obj->mtype.phys_info.velocity.x && old_vel.y == obj->mtype.phys_info.velocity.y && old_vel.z == obj->mtype.phys_info.velocity.z)) {
 						//if (Objects[hit_info.hit_object].type == OBJ_POWERUP)
+						if (n_ignore_objs < MAX_IGNORE_OBJS - 1) {
 							ignore_obj_list[n_ignore_objs++] = hit_info.hit_object;
-						try_again = 1;
+							try_again = 1;
+						}
 					}
 				}
 

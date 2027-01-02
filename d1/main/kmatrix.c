@@ -326,8 +326,6 @@ int kmatrix_handler(window *wind, d_event *event, kmatrix_screen *km)
 				if (km->network)
 					multi_send_endlevel_packet();  // make sure
 				
-				Netgame.numobservers = 0;
-				
 				if (window_exists(wind))
 					window_close(wind);
 				break;

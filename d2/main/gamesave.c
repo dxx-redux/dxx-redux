@@ -1052,6 +1052,7 @@ int load_game_data(PHYSFS_file *LoadFile)
 	Num_open_doors = game_fileinfo.doors_howmany;
 #endif // 0
 	Num_open_doors = 0;
+	Num_cloaking_walls = 0;
 
 	//go through all walls, killing references to invalid triggers
 	for (i=0;i<Num_walls;i++)

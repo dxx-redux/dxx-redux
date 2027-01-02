@@ -2860,7 +2860,7 @@ int observer_draw_player_card(int pnum, int color, int x, int y) {
 	y += sh + 3;
 
 	// Score
-	char score[12];
+	char score[16];
 
 	if ((Game_mode & GM_MULTI_COOP) || (Game_mode & GM_MULTI_ROBOTS)) {
 		int_to_string(Players[pnum].score, score);
@@ -3009,9 +3009,10 @@ int observer_draw_player_card(int pnum, int color, int x, int y) {
 
 		if (PlayerCfg.ObsShowPrimary[get_observer_game_mode()]) {
 			// Selected primary
-			char primary[8];
+			char primary[8] = "";
 			switch (Players[pnum].primary_weapon) {
 			case 0:
+			case SUPER_LASER_INDEX:
 				snprintf(primary, sizeof(primary) / sizeof(primary[0]), "%s %i",
 					(Players[pnum].flags & PLAYER_FLAGS_QUAD_LASERS) ? "QUAD" : "LASER", Players[pnum].laser_level + 1);
 				break;
@@ -3047,7 +3048,7 @@ int observer_draw_player_card(int pnum, int color, int x, int y) {
 			gr_printf(x + 3, y, "%s", primary);
 
 			// Primary ammo
-			char primary_ammo[7];
+			char primary_ammo[16];
 
 			// List ammo for Vulcan or Gauss
 			if (Players[pnum].primary_weapon == 1 || Players[pnum].primary_weapon == 6) {
@@ -3976,6 +3977,7 @@ void observer_maybe_show_death_log(int y) {
 		color = get_color_for_player(kle->killed_id, 0);
 		killed_color = BM_XRGB(selected_player_rgb[color].r, selected_player_rgb[color].g, selected_player_rgb[color].b);
 
+		killer[0] = reason[0] = '\0';
 		switch (kle->killer_type) {
 		case OBJ_WALL:
 			// You can die to a blastable wall and to lava which is considered a wall.
@@ -4095,6 +4097,7 @@ void observer_maybe_show_death_log(int y) {
 			int i = 0;
 
 			while (dtt != NULL && i < 3) {
+				killer[0] = reason[0] = '\0';
 				switch (dtt->killer_type) {
 				case OBJ_WALL:
 					if (dtt->damage_type == DAMAGE_LAVA) {

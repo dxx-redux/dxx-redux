@@ -242,6 +242,9 @@ extern void reset_walls();
 // Called once per frame..
 void wall_frame_process();
 
+// Is this wall in one of the lists of doors and walls that are moving?
+int wall_is_moving(int wall_num);
+
 extern stuckobj Stuck_objects[MAX_STUCK_OBJECTS];
 
 //  An object got stuck in a door (like a flare).

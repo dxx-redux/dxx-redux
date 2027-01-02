@@ -944,7 +944,8 @@ static int fvi_sub(vms_vector *intp,int *ints,const vms_vector *p0,int startseg,
 							if (i==n_segs_visited) {                //haven't visited here yet
 								int temp_seglist[MAX_FVI_SEGS],temp_n_segs;
 								
-								segs_visited[n_segs_visited++] = newsegnum;
+								if (n_segs_visited < MAX_SEGS_VISITED)
+									segs_visited[n_segs_visited++] = newsegnum;
 
 								if (n_segs_visited >= MAX_SEGS_VISITED)
 									goto quit_looking;		//we've looked a long time, so give up
@@ -1219,6 +1220,9 @@ int sphere_intersects_wall(vms_vector *pnt,int segnum,fix rad,int *hseg,int *hsi
 {
 	int facemask;
 	segment *seg;
+
+	if (n_segs_visited >= MAX_SEGS_VISITED)
+		return 0;		//we've looked a long time, so give up
 
 	segs_visited[n_segs_visited++] = segnum;
 

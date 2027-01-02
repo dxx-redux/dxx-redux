@@ -1022,6 +1022,12 @@ int drop_powerup(int type, int id, int num, vms_vector *init_vel, vms_vector *po
 		case OBJ_ROBOT:
 			for (count=0; count<num; count++) {
 				int	rand_scale;
+
+#ifdef NETWORK
+				if ((Game_mode & GM_MULTI) && Net_create_loc >= MAX_NET_CREATE_OBJECTS)
+					return (-1);
+#endif
+
 				new_velocity = *init_vel;
 				old_mag = vm_vec_mag_quick(init_vel);
 
@@ -1498,7 +1504,8 @@ void do_exploding_wall_frame()
 				wall_set_tmap_num(seg,sidenum,csegp,cside,a,n-1);
 
 				Walls[seg->sides[sidenum].wall_num].flags |= WALL_BLASTED;
-				Walls[csegp->sides[cside].wall_num].flags |= WALL_BLASTED;
+				if (csegp->sides[cside].wall_num > -1)
+					Walls[csegp->sides[cside].wall_num].flags |= WALL_BLASTED;
 
 			}
 

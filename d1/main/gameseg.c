@@ -870,10 +870,10 @@ fix find_connected_distance(vms_vector *p0, int seg0, vms_vector *p1, int seg1, 
 	short		depth[MAX_SEGMENTS];
 	int		cur_depth;
 	int		num_points;
-	point_seg	point_segs[MAX_LOC_POINT_SEGS];
+	static point_seg	point_segs[MAX_SEGMENTS];	// without a max_depth, the path can go through the whole level
 	fix		dist;
 
-	//	If > this, will overrun point_segs buffer
+	//	Don't look further than this
 	if (max_depth > MAX_LOC_POINT_SEGS-2) {
 		max_depth = MAX_LOC_POINT_SEGS-2;
 	}
@@ -1074,7 +1074,10 @@ void extract_shortpos(object *objp, shortpos *spp, int swap_bytes)
 
 	segnum = spp->segment;
 
-	Assert((segnum >= 0) && (segnum <= Highest_segment_index));
+	if ((segnum < 0) || (segnum > Highest_segment_index)) {
+		Int3();
+		return;
+	}
 
 	objp->pos.x = (spp->xo << RELPOS_PRECISION) + Vertices[Segments[segnum].verts[0]].x;
 	objp->pos.y = (spp->yo << RELPOS_PRECISION) + Vertices[Segments[segnum].verts[0]].y;
