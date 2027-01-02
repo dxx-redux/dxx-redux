@@ -684,6 +684,11 @@ int read_hamfile();
 int load_mission_ham()
 {
 	void bm_read_extra_robots(const char *fname,int type);
+	void bm_free_extra_objbitmaps();
+
+	// free exit model bitmaps before read_hamfile() resets N_ObjBitmaps,
+	// otherwise a later free would lower the new count
+	bm_free_extra_objbitmaps();
 	read_hamfile();
 
 	if (sndfile_dir_changed()) {
