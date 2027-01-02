@@ -34,8 +34,11 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #undef _WIN32_WINNT
 #endif
 #define _WIN32_WINNT 0x0501 // for get/freeaddrinfo()
+#pragma pack(push) // Windows headers need the default packing, not the one from pstypes.h
+#pragma pack()
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#pragma pack(pop)
 #include <io.h>
 #else
 #include <sys/socket.h>

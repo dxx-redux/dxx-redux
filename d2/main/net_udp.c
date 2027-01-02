@@ -61,8 +61,14 @@
 #include "vers_id.h"
 
 #ifdef _WIN32
+#pragma pack(push) // Windows headers need the default packing, not the one from pstypes.h
+#pragma pack()
 #include <windows.h>
 #include <wincrypt.h>
+#pragma pack(pop)
+
+// In 64-bit builds, select() fails on every call if fd_set was compiled with the packing from pstypes.h
+C_ASSERT(FIELD_OFFSET(fd_set, fd_array) == sizeof(SOCKET));
 #endif
 
 #ifndef HAVE_SSIZE_T
