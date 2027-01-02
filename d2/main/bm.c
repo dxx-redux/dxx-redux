@@ -261,7 +261,7 @@ void bm_free_extra_objbitmaps()
 	for (i = Num_bitmap_files; i < extra_bitmap_num; i++)
 	{
 		N_ObjBitmaps--;
-		d_free(GameBitmaps[i].bm_data);
+		gr_free_bitmap_data(&GameBitmaps[i]); // also frees ogl texture
 	}
 	extra_bitmap_num = Num_bitmap_files;
 }
