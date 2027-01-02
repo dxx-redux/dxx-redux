@@ -762,7 +762,8 @@ int load_mission_by_name(char *mission_name)
 	return found;
 }
 
-void mission_hog_sha256(ubyte *out)
+// The SHA-256 of the HOG of the mission at path (as in mle), all zeros for a built-in mission or one without a HOG.
+static void hog_sha256(const char *path, int builtin_hogsize, ubyte *out)
 {
 	char buf[PATH_MAX], data[16384];
 	PHYSFS_file *f;
@@ -770,14 +771,14 @@ void mission_hog_sha256(ubyte *out)
 	sha256_ctx ctx;
 
 	memset(out, 0, SHA256_DIGEST_LEN);
-	if (!Current_mission || Current_mission->builtin_hogsize || !Current_mission->path)
+	if (builtin_hogsize || !path)
 		return;
-	// Find Current_mission's HOG: in missions/ (almost always), else by its path alone.
-	snprintf(buf, sizeof(buf), "%s%s.hog", MISSION_DIR, Current_mission->path);
+	// Find the HOG: in missions/ (almost always), else by its path alone.
+	snprintf(buf, sizeof(buf), "%s%s.hog", MISSION_DIR, path);
 	PHYSFSEXT_locateCorrectCase(buf);
 	if (!PHYSFSX_exists(buf, 0))
 	{
-		snprintf(buf, sizeof(buf), "%s.hog", Current_mission->path);
+		snprintf(buf, sizeof(buf), "%s.hog", path);
 		PHYSFSEXT_locateCorrectCase(buf);
 	}
 	if (!(f = PHYSFS_openRead(buf)))
@@ -789,6 +790,92 @@ void mission_hog_sha256(ubyte *out)
 	if (n < 0)
 		return;
 	sha256_final(&ctx, out);
+}
+
+void mission_hog_sha256(ubyte *out)
+{
+	if (!Current_mission)
+	{
+		memset(out, 0, SHA256_DIGEST_LEN);
+		return;
+	}
+	hog_sha256(Current_mission->path, Current_mission->builtin_hogsize, out);
+}
+
+int mission_is_installed(const char *mission_name)
+{
+	mle *mission_list = build_mission_list(1);
+	int i, found = 0;
+
+	for (i = 0; i < num_missions && !found; i++)
+		found = !d_stricmp(mission_name, mission_list[i].filename);
+	free_mission_list(mission_list);
+	return found;
+}
+
+typedef struct switch_menu
+{
+	mle *mission_list;
+	void (*picked)(const char *filename, const char *title, const ubyte *sha256);
+} switch_menu;
+
+static int switch_menu_handler(listbox *lb, d_event *event, switch_menu *sm)
+{
+	char **list = listbox_get_items(lb);
+	int citem = listbox_get_citem(lb);
+
+	switch (event->type)
+	{
+		case EVENT_NEWMENU_SELECTED:
+			if (citem >= 0)
+			{
+				mle *m = sm->mission_list + citem;
+				ubyte sha256[SHA256_DIGEST_LEN];
+
+				hog_sha256(m->path, m->builtin_hogsize, sha256);
+				(*sm->picked)(m->filename, m->mission_name, sha256);
+			}
+			return 0;	// close the list
+
+		case EVENT_WINDOW_CLOSE:
+			free_mission_list(sm->mission_list);
+			d_free(list);
+			d_free(sm);
+			break;
+
+		default:
+			break;
+	}
+	return 0;
+}
+
+void select_mission_to_switch(int anarchy_mode, void (*picked)(const char *filename, const char *title, const ubyte *sha256))
+{
+	mle *mission_list = build_mission_list(anarchy_mode);
+	switch_menu *sm;
+	char **m;
+	int i, current = 0;
+
+	MALLOC(m, char *, num_missions);
+	MALLOC(sm, switch_menu, 1);
+	if (!m || !sm)
+	{
+		if (m)
+			d_free(m);
+		if (sm)
+			d_free(sm);
+		free_mission_list(mission_list);
+		return;
+	}
+	sm->mission_list = mission_list;
+	sm->picked = picked;
+	for (i = 0; i < num_missions; i++)
+	{
+		m[i] = mission_list[i].mission_name;
+		if (Current_mission && !d_stricmp(mission_list[i].filename, Current_mission_filename))
+			current = i;
+	}
+	newmenu_listbox1("Switch everyone to which mission?", num_missions, m, 1, current, (int (*)(listbox *, d_event *, void *))switch_menu_handler, sm);
 }
 
 typedef struct mission_menu

@@ -31,6 +31,9 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "robot.h"
 #include "endlevel.h"
 #include "byteswap.h"
+#ifdef USE_UDP
+#include "mswitch.h"
+#endif
 
 reactor Reactors[MAX_REACTORS];
 
@@ -238,6 +241,12 @@ void do_controlcen_frame(object *obj)
 	//	If a boss level, then Control_center_present will be 0.
 	if (!Control_center_present)
 		return;
+
+#ifdef USE_UDP
+	// The level's ending for a mission switch, with the reactor still up: it holds fire on the scores screen
+	if (mswitch_ending())
+		return;
+#endif
 
 #ifndef NDEBUG
 	if (cheats.robotfiringsuspended || (Game_suspended & SUSP_ROBOTS))
