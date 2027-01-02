@@ -1405,7 +1405,7 @@ int read_netgame_settings_file(const char *filename, netgame_info *ng, int no_na
 	while (!PHYSFS_eof(file))
 	{
 		memset(line, 0, 50);
-		PHYSFSX_gets(file, line);
+		PHYSFSX_gets(file, line, sizeof(line));
 		ptr = &(line[0]);
 		while (isspace(*ptr))
 			ptr++;

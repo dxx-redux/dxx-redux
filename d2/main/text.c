@@ -120,7 +120,7 @@ void load_text()
 		p = text;
 		do {
 			c = PHYSFSX_fgetc( tfile );
-			if ( c != 13 )
+			if ( c != 13 && c != EOF )
 				*p++ = c;
 		} while ( c!=EOF );
 		*p=0;

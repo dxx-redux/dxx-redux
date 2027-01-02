@@ -123,9 +123,9 @@ int ReadConfigFile()
 
 	while (!PHYSFS_eof(infile))
 	{
-		int max_len = PHYSFS_fileLength(infile); // to be fully safe, assume the whole cfg consists of one big line
+		int max_len = PHYSFS_fileLength(infile) + 1; // to be fully safe, assume the whole cfg consists of one big line
 		CALLOC(line, char, max_len);
-		PHYSFSX_gets(infile, line);
+		PHYSFSX_gets(infile, line, max_len);
 		ptr = &(line[0]);
 		while (isspace(*ptr))
 			ptr++;
