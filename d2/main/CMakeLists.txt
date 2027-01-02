@@ -64,6 +64,7 @@ add_executable (d2x-redux
     texmerge.c
     text.c
     titles.c
+    update.c
     vclip.c
     wall.c
     weapon.c
@@ -111,7 +112,7 @@ if(UDP)
 endif()
 
 if(WIN32)
-    list(APPEND EXTRA_LIBRARIES glu32 winmm ws2_32 dbghelp)
+    list(APPEND EXTRA_LIBRARIES glu32 winmm ws2_32 dbghelp winhttp)
     target_link_libraries(d2x-redux PRIVATE arch_win32)
     target_sources(d2x-redux PRIVATE
         ${CMAKE_SOURCE_DIR}/arch/win32/d2x-rebirth.ico

@@ -65,3 +65,19 @@ Building in msys2 / Linux
   `cmake --build build`
 
   (add `-j4` to use 4 cores)
+
+Making a release
+----------------
+
+The main menu tells players when GitHub's latest release is newer than their game. On Windows, pressing U
+downloads that release's zip, replaces the game's files and starts it again. On Linux and Mac, or if the
+game's folder can't be written to, it opens the download page. For that to work:
+
+- The tag is `v` and the version, like `v1.3` or `v1.3.1`, and the version in `d1/CMakeLists.txt` and
+  `d2/CMakeLists.txt` is the same. If it's older, the game keeps offering the update after it's installed.
+
+- The Windows zips are named as they were for 1.2: `d1x-redux-1.2.zip` (64-bit) and `d1x-redux-1.2-x86.zip`, and
+  the same for `d2x-redux`, with exactly what's after the `v` in the tag. The "Package - MSVC" workflow names them
+  like that if the tag is there when it runs.
+
+- `d1x-redux.exe` or `d2x-redux.exe` is at the top of its zip, or in the one folder that's there.

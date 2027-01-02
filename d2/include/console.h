@@ -30,6 +30,7 @@ typedef struct console_buffer
 } __pack__ console_buffer;
 
 void con_init(void);
+void con_close(void);
 void con_printf(int level, const char *fmt, ...);
 void con_showup(void);
 void con_switch_log(const char* filename);

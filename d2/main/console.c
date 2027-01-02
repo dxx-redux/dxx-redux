@@ -260,7 +260,7 @@ void con_showup(void)
 	}
 }
 
-static void con_close(void)
+void con_close(void)
 {
 	if (gamelog_fp)
 		PHYSFS_close(gamelog_fp);
