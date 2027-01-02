@@ -24,7 +24,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "segment.h"
 #include "object.h"
 
-#define MAX_WALLS               254 // Maximum number of walls
+#define MAX_WALLS               255 // Maximum number of walls (level files store wall numbers as a byte, 255 = no wall)
 #define MAX_WALL_ANIMS          60  // Maximum different types of doors
 #define MAX_DOORS               90  // Maximum number of open doors
 

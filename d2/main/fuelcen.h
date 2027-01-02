@@ -109,8 +109,8 @@ typedef struct FuelCenter {
 	vms_vector Center;
 } __pack__ FuelCenter;
 
-// The max number of robot centers per mine.
-#define MAX_ROBOT_CENTERS  20
+// The max number of robot centers per mine (matcen_num is a signed byte).
+#define MAX_ROBOT_CENTERS  128
 
 extern int Num_robot_centers;
 

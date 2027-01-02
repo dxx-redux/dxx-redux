@@ -185,6 +185,9 @@ void matcen_create( segment *segp)
 //	Station[Num_fuelcenters].last_created_sig = -1;
 	compute_segment_center(&Station[Num_fuelcenters].Center, segp );
 
+	if (Num_robot_centers >= MAX_ROBOT_CENTERS)
+		Error("Too many matcens (maximum is %d).\n", MAX_ROBOT_CENTERS);
+
 	segp->matcen_num = Num_robot_centers;
 	Num_robot_centers++;
 
