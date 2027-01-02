@@ -1127,9 +1127,16 @@ int read_player_file()
 		//we know is that he made it to level 7.
 		if (PlayerCfg.NHighestLevels==7)
 			PlayerCfg.HighestLevels[0].LevelNum = 8;
-		
+
+		PlayerCfg.NHighestLevels = 1;	//only mission 0 is filled in
 	}
 	else {	//read new highest level info
+		if (PlayerCfg.NHighestLevels < 0 || PlayerCfg.NHighestLevels > MAX_MISSIONS) {
+			PlayerCfg.NHighestLevels = 1;
+			nm_messagebox(TXT_ERROR, 1, TXT_OK, "Invalid player file");
+			PHYSFS_close(file);
+			return -1;
+		}
 		if (PHYSFS_read(file,PlayerCfg.HighestLevels,sizeof(hli),PlayerCfg.NHighestLevels) != PlayerCfg.NHighestLevels)
 			goto read_player_file_failed;
 	}
@@ -1410,7 +1417,8 @@ int read_netgame_settings_file(const char *filename, netgame_info *ng, int no_na
 			if (!strcmp(token, "game_name") && !no_name)
 			{
 				char * p;
-				strncpy( ng->game_name, value, NETGAME_NAME_LEN+1 );
+				strncpy( ng->game_name, value, NETGAME_NAME_LEN );
+				ng->game_name[NETGAME_NAME_LEN] = 0;
 				p = strchr( ng->game_name, '\n');
 				if ( p ) *p = 0;
 			}

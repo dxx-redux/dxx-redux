@@ -867,7 +867,12 @@ int read_player_file()
 	PlayerCfg.NHighestLevels = PHYSFSX_readShort(file);
 	if (swap)
 		PlayerCfg.NHighestLevels = SWAPSHORT(PlayerCfg.NHighestLevels);
-	Assert(PlayerCfg.NHighestLevels <= MAX_MISSIONS);
+	if (PlayerCfg.NHighestLevels < 0 || PlayerCfg.NHighestLevels > MAX_MISSIONS) {
+		PlayerCfg.NHighestLevels = 1;
+		nm_messagebox(TXT_ERROR, 1, TXT_OK, "Invalid player file");
+		PHYSFS_close(file);
+		return -1;
+	}
 
 	if (PHYSFS_read(file, PlayerCfg.HighestLevels, sizeof(hli), PlayerCfg.NHighestLevels) != PlayerCfg.NHighestLevels)
 		goto read_player_file_failed;
@@ -971,7 +976,7 @@ int read_player_file()
 
 	//read guidebot name
 	if (player_file_version >= 18)
-		PHYSFSX_readString(file, PlayerCfg.GuidebotName);
+		PHYSFSX_readString(file, PlayerCfg.GuidebotName, sizeof(PlayerCfg.GuidebotName));
 	else
 		strcpy(PlayerCfg.GuidebotName,"GUIDE-BOT");
 
@@ -981,7 +986,7 @@ int read_player_file()
 		char buf[128];
 
 		if (player_file_version >= 24) 
-			PHYSFSX_readString(file, buf);			// Just read it in fpr DPS.
+			PHYSFSX_readString(file, buf, sizeof(buf));			// Just read it in fpr DPS.
 	}
 
 	if (!PHYSFS_close(file))
@@ -1243,7 +1248,8 @@ int read_netgame_settings_file(const char *filename, netgame_info *ng, int no_na
 			if (!strcmp(token, "game_name") && !no_name)
 			{
 				char * p;
-				strncpy( ng->game_name, value, NETGAME_NAME_LEN+1 );
+				strncpy( ng->game_name, value, NETGAME_NAME_LEN );
+				ng->game_name[NETGAME_NAME_LEN] = 0;
 				p = strchr( ng->game_name, '\n');
 				if ( p ) *p = 0;
 			}
