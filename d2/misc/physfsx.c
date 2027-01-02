@@ -143,7 +143,7 @@ void PHYSFSX_init(int argc, char *argv[])
 	
 	PHYSFSX_addRelToSearchPath("data", 1);	// 'Data' subdirectory
 	
-	// For Macintosh, search the same path as the .app.
+	// For Macintosh, search the same path as the .app, then the 'Resources' directory inside it.
 #if defined(__APPLE__) && defined(__MACH__)
 	{
 		ProcessSerialNumber psn = { 0, kCurrentProcess };
@@ -156,12 +156,19 @@ void PHYSFSX_init(int argc, char *argv[])
 		
 		if (err == noErr)
 		{
-			// We now need to look into the same directory as the .app, not into any subdirectories.
-			//strncat(fullPath, "/Contents/Resources/", PATH_MAX + 4 - strlen(fullPath));
-			strncat(fullPath, "/..", PATH_MAX + 4 - strlen(fullPath));
+			size_t len = strlen(fullPath);
+
+			strncat(fullPath, "/..", PATH_MAX + 4 - len);
 			fullPath[PATH_MAX + 4] = '\0';
 			PHYSFS_addToSearchPath(fullPath, 1);
 			PHYSFSX_addRelToSearchPath("data", 1);	// 'Data' subdirectory
+
+			// The '.' is so the jukebox and file browser, which add directories without it,
+			// can still put this one in front.
+			fullPath[len] = '\0';
+			strncat(fullPath, "/Contents/Resources/.", PATH_MAX + 4 - len);
+			fullPath[PATH_MAX + 4] = '\0';
+			PHYSFS_addToSearchPath(fullPath, 1);
 		}
 	}
 #elif defined(macintosh)
