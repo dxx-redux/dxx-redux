@@ -1660,7 +1660,7 @@ static int select_file_recursive(char *title, const char *orig_path, const char 
 
 #endif
 
-int opt_sm_digivol = -1, opt_sm_musicvol = -1, opt_sm_revstereo = -1, opt_sm_mtype0 = -1, opt_sm_mtype1 = -1, opt_sm_mtype2 = -1, opt_sm_mtype3 = -1, opt_sm_redbook_playorder = -1, opt_sm_mtype3_lmpath = -1, opt_sm_mtype3_lmplayorder1 = -1, opt_sm_mtype3_lmplayorder2 = -1, opt_sm_mtype3_lmplayorder3 = -1, opt_sm_cm_mtype3_file1_b = -1, opt_sm_cm_mtype3_file1 = -1, opt_sm_cm_mtype3_file2_b = -1, opt_sm_cm_mtype3_file2 = -1, opt_sm_cm_mtype3_file3_b = -1, opt_sm_cm_mtype3_file3 = -1, opt_sm_cm_mtype3_file4_b = -1, opt_sm_cm_mtype3_file4 = -1, opt_sm_cm_mtype3_file5_b = -1, opt_sm_cm_mtype3_file5 = -1;
+int opt_sm_digivol = -1, opt_sm_musicvol = -1, opt_sm_revstereo = -1, opt_sm_originaldxxresample = -1, opt_sm_mtype0 = -1, opt_sm_mtype1 = -1, opt_sm_mtype2 = -1, opt_sm_mtype3 = -1, opt_sm_redbook_playorder = -1, opt_sm_mtype3_lmpath = -1, opt_sm_mtype3_lmplayorder1 = -1, opt_sm_mtype3_lmplayorder2 = -1, opt_sm_mtype3_lmplayorder3 = -1, opt_sm_cm_mtype3_file1_b = -1, opt_sm_cm_mtype3_file1 = -1, opt_sm_cm_mtype3_file2_b = -1, opt_sm_cm_mtype3_file2 = -1, opt_sm_cm_mtype3_file3_b = -1, opt_sm_cm_mtype3_file3 = -1, opt_sm_cm_mtype3_file4_b = -1, opt_sm_cm_mtype3_file4 = -1, opt_sm_cm_mtype3_file5_b = -1, opt_sm_cm_mtype3_file5 = -1;
 
 void set_extmusic_volume(int volume);
 
@@ -1700,6 +1700,15 @@ int sound_menuset(newmenu *menu, d_event *event, void *userdata)
 			{
 				GameCfg.ReverseStereo = items[citem].value;
 			}
+#ifdef USE_SDLMIXER
+			else if (citem == opt_sm_originaldxxresample)
+			{
+				GameCfg.OriginalDXXResample = items[citem].value;
+				// multiplayer continues while in the menu, otherwise sounds are paused until it's closed
+				digi_reconvert_sounds(Game_wind && (Game_mode & GM_MULTI) && Newdemo_state != ND_STATE_PLAYBACK);
+				digi_play_sample_once( SOUND_LASER_FIRED, F1_0 );
+			}
+#endif
 			else if (citem == opt_sm_mtype0)
 			{
 				GameCfg.MusicType = MUSIC_TYPE_NONE;
@@ -1819,7 +1828,7 @@ int sound_menuset(newmenu *menu, d_event *event, void *userdata)
 	return rval;
 }
 
-#define SOUND_MENU_NITEMS 33
+#define SOUND_MENU_NITEMS 34
 
 void do_sound_menu()
 {
@@ -1844,6 +1853,15 @@ void do_sound_menu()
 
 	opt_sm_revstereo = nitems;
 	m[nitems].type = NM_TYPE_CHECK; m[nitems].text = TXT_REVERSE_STEREO; m[nitems++].value = GameCfg.ReverseStereo;
+
+#ifdef USE_SDLMIXER
+	opt_sm_originaldxxresample = -1;
+	if (!GameArg.SndDisableSdlMixer)
+	{
+		opt_sm_originaldxxresample = nitems;
+		m[nitems].type = NM_TYPE_CHECK; m[nitems].text = "original dxx sound resampling"; m[nitems++].value = GameCfg.OriginalDXXResample;
+	}
+#endif
 
 	m[nitems].type = NM_TYPE_TEXT; m[nitems++].text = "";
 
