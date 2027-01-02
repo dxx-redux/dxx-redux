@@ -76,6 +76,7 @@ struct newmenu
 	window			*wind;
 	int				x,y,w,h;
 	short			swidth, sheight; float fntscalex, fntscaley; // with these we check if resolution or fonts have changed so menu structure can be recreated
+	float			letters;		// the size of its letters: FNTScaleX, or less if it would be wider than the screen
 	char			*title;
 	char			*subtitle;
 	int				nitems;
@@ -631,6 +632,15 @@ void newmenu_scroll(newmenu *menu, int amount)
 	}
 }
 
+// The size of the letters, for this menu. Back to the others' before a callback, which may open another menu.
+static float newmenu_set_letters(float size)
+{
+	float was = FNTScaleX;
+
+	FNTScaleX = FNTScaleY = size;
+	return was;
+}
+
 int newmenu_mouse(window *wind, d_event *event, newmenu *menu, int button)
 {
 	int old_choice, i, mx=0, my=0, mz=0, x1 = 0, x2, y1, y2, changed = 0;
@@ -640,6 +650,8 @@ int newmenu_mouse(window *wind, d_event *event, newmenu *menu, int button)
 	{
 		case MBTN_LEFT:
 		{
+			float letters = newmenu_set_letters(menu->letters);
+
 			gr_set_current_canvas(menu_canvas);
 
 			old_choice = menu->citem;
@@ -801,6 +813,8 @@ int newmenu_mouse(window *wind, d_event *event, newmenu *menu, int button)
 						if (Hack_DblClick_MenuMode) {
 							if (menu->dblclick_flag)
 							{
+								newmenu_set_letters(letters);
+
 								// Tell callback, allow staying in menu
 								event->type = EVENT_NEWMENU_SELECTED;
 								if (menu->subfunction && (*menu->subfunction)(menu, event, menu->userdata))
@@ -816,6 +830,8 @@ int newmenu_mouse(window *wind, d_event *event, newmenu *menu, int button)
 						}
 						else
 						{
+							newmenu_set_letters(letters);
+
 							// Tell callback, allow staying in menu
 							event->type = EVENT_NEWMENU_SELECTED;
 							if (menu->subfunction && (*menu->subfunction)(menu, event, menu->userdata))
@@ -843,6 +859,7 @@ int newmenu_mouse(window *wind, d_event *event, newmenu *menu, int button)
 			}
 
 			gr_set_current_canvas(save_canvas);
+			newmenu_set_letters(letters);
 
 			if (changed && menu->subfunction)
 			{
@@ -1179,7 +1196,7 @@ int newmenu_key_command(window *wind, d_event *event, newmenu *menu)
 	return rval;
 }
 
-void newmenu_create_structure( newmenu *menu )
+static void newmenu_lay_out( newmenu *menu )
 {
 	int i,j,aw, tw, th, twidth,fm,right_offset;
 	int nmenus, nothers;
@@ -1393,12 +1410,28 @@ void newmenu_create_structure( newmenu *menu )
 	}
 
 	menu->mouse_state = 0;
+	gr_set_curfont(save_font);
+	gr_set_current_canvas(save_canvas);
+}
+
+void newmenu_create_structure( newmenu *menu )
+{
 	menu->swidth = SWIDTH;
 	menu->sheight = SHEIGHT;
 	menu->fntscalex = FNTScaleX;
 	menu->fntscaley = FNTScaleY;
-	gr_set_curfont(save_font);
-	gr_set_current_canvas(save_canvas);
+
+	newmenu_lay_out(menu);
+#ifdef OGL
+	// Wider than the screen? Then smaller letters, in whole steps if those of all menus are (gamefont_choose_game_font), but
+	// not from 2 to 1: that's half
+	while (menu->w > SWIDTH && FNTScaleX > menu->fntscalex / 2 && !GameArg.OglFixedFont)
+	{
+		newmenu_set_letters(!GameCfg.TexFilt && FNTScaleX >= 3 ? FNTScaleX - 1 : FNTScaleX * .95f);
+		newmenu_lay_out(menu);
+	}
+#endif
+	menu->letters = newmenu_set_letters(menu->fntscalex);
 }
 
 int newmenu_draw(window *wind, newmenu *menu)
@@ -1407,6 +1440,7 @@ int newmenu_draw(window *wind, newmenu *menu)
 	int th = 0, ty, sx, sy;
 	int i;
 	int string_width, string_height, average_width;
+	float letters;
 
 	if (menu->swidth != SWIDTH || menu->sheight != SHEIGHT || menu->fntscalex != FNTScaleX || menu->fntscalex != FNTScaleY)
 	{
@@ -1416,6 +1450,8 @@ int newmenu_draw(window *wind, newmenu *menu)
 			gr_init_sub_canvas(menu_canvas, &grd_curscreen->sc_canvas, menu->x, menu->y, menu->w, menu->h);
 		}
 	}
+
+	letters = newmenu_set_letters(menu->letters);
 
 	gr_set_current_canvas( NULL );
 	nm_draw_background1(menu->filename);
@@ -1481,6 +1517,7 @@ int newmenu_draw(window *wind, newmenu *menu)
 			(*menu->subfunction)(menu, &event, menu->userdata);
 	}
 
+	newmenu_set_letters(letters);
 	gr_set_current_canvas(save_canvas);
 
 	return 1;
