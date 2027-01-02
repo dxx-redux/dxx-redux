@@ -119,6 +119,8 @@ int	Ai_path_debug=0;
 //	like to say that it ensures that the object can move between the points, but that would require knowing what
 //	the object is (which isn't passed, right?) and making fvi calls (slow, right?).  So, consider it the more_or_less_safe_flag.
 //	If end_seg == -2, then end seg will never be found and this routine will drop out due to depth (probably called by create_n_segment_path).
+//	psegs must be Point_segs_free_ptr.  If there is no room for the path, all paths are dropped, and this one is
+//	written at the new Point_segs_free_ptr.
 int create_path_points(object *objp, int start_seg, int end_seg, point_seg *psegs, short *num_points, int max_depth, int random_flag, int safety_flag, int avoid_seg)
 {
 	int		cur_seg;
@@ -131,9 +133,7 @@ int create_path_points(object *objp, int start_seg, int end_seg, point_seg *pseg
 	int		cur_depth;
 	sbyte		random_xlate[MAX_SIDES_PER_SEGMENT];
 	point_seg	*original_psegs = psegs;
-#ifndef NDEBUG
-	point_seg	*other_original_psegs = psegs;
-#endif
+	int		points_needed;
 
 #ifndef NDEBUG
 	validate_all_paths();
@@ -227,6 +227,22 @@ cpp_done1: ;
 	else
 		qtail = -1;
 
+	//	Make sure the whole path fits in Point_segs before writing any of it.
+	//	The path is start_seg and depth[qtail] more segments.  insert_center_points can add a point between each two.
+	points_needed = (qtail >= 0) ? depth[qtail] + 1 : 1;
+	if (safety_flag)
+		points_needed = points_needed*2 - 1;
+	if (psegs - Point_segs + points_needed > MAX_POINT_SEGS) {
+		//	Ouch!  Drop all paths to make room for this one, unless it can never fit.
+		if (points_needed <= MAX_POINT_SEGS)
+			ai_reset_all_paths();
+		psegs = original_psegs = Point_segs_free_ptr;
+		if (psegs - Point_segs + points_needed > MAX_POINT_SEGS) {
+			*num_points = 0;
+			return -1;
+		}
+	}
+
 #ifdef EDITOR
 	N_selected_segs = 0;
 #endif
@@ -273,18 +289,11 @@ cpp_done1: ;
 	//	Now, if safety_flag set, then insert the point at the center of the side connecting two segments
 	//	between the two points.  This is messy because we must insert into the list.  The simplest (and not too slow)
 	//	way to do this is to start at the end of the list and go backwards.
-	if (safety_flag) {
-		if (psegs - Point_segs + *num_points + 2 > MAX_POINT_SEGS) {
-			ai_reset_all_paths();
-			return -1;
-		} else {
-			insert_center_points(original_psegs, num_points);
-		}
-	}
+	if (safety_flag)
+		insert_center_points(original_psegs, num_points);
 #ifndef NDEBUG
 	validate_path(3, original_psegs, *num_points);
 	validate_path(0, original_psegs, *num_points);
-	Assert(other_original_psegs == original_psegs);
 #endif
 
 	return 0;
@@ -435,18 +444,9 @@ void create_path_to_player(object *objp, int max_length, int safety_flag)
 	if (end_seg == -1) {
 		;
 	} else {
-#ifndef NDEBUG
-point_seg *pseg0 = Point_segs_free_ptr;
-#endif
 		create_path_points(objp, start_seg, end_seg, Point_segs_free_ptr, &aip->path_length, max_length, 1, safety_flag, -1);
 		aip->hide_index = Point_segs_free_ptr - Point_segs;
 		aip->cur_path_index = 0;
-#ifndef NDEBUG
-//Enclosed this Assert in an ifdef, because if NDEBUG isn't defined,
-//pseg0 doesn't exist!  -KRB
-Assert(Point_segs_free_ptr == pseg0);
-#endif
-
 #ifndef NDEBUG
 		validate_path(6, Point_segs_free_ptr, aip->path_length);
 #endif
@@ -524,14 +524,7 @@ void create_n_segment_path(object *objp, int path_length, int avoid_seg)
 	ai_static	*aip=&objp->ctype.ai_info;
 	ai_local		*ailp = &Ai_local_info[objp-Objects];
 
-	if (create_path_points(objp, objp->segnum, -2, Point_segs_free_ptr, &aip->path_length, path_length, 1, 0, avoid_seg) == -1) {
-		//Int3();	//	Contact Mike:  Considering removing this code.  Can I?
-		//force_dump_ai_objects_all("Error in create_n_segment_path");
-		Point_segs_free_ptr += aip->path_length;
-		while ((create_path_points(objp, objp->segnum, -2, Point_segs_free_ptr, &aip->path_length, --path_length, 1, 0, -1) == -1)) {
-			Assert(path_length);
-		}
-	}
+	create_path_points(objp, objp->segnum, -2, Point_segs_free_ptr, &aip->path_length, path_length, 1, 0, avoid_seg);
 
 	aip->hide_index = Point_segs_free_ptr - Point_segs;
 	aip->cur_path_index = 0;
@@ -662,8 +655,9 @@ if ((aip->hide_index + aip->path_length > Point_segs_free_ptr - Point_segs) && (
 	if ((aip->SUBMODE == AISM_HIDING) && (aip->behavior == AIB_HIDE))
 		return;
 
-	goal_point = Point_segs[aip->hide_index + aip->cur_path_index].point;
-	dist_to_goal = vm_vec_dist_quick(&goal_point, &objp->pos);
+	//	A robot that turned around at the start of its path can be one point before it.
+	if (aip->cur_path_index < 0)
+		aip->cur_path_index = 0;
 
 	//	If running from player, only run until can't be seen.
 	if (ailp->mode == AIM_RUN_FROM_OBJECT) {
@@ -700,9 +694,7 @@ if ((aip->hide_index + aip->path_length > Point_segs_free_ptr - Point_segs) && (
 		}
 	}
 
-	if (aip->cur_path_index < 0)
-		aip->cur_path_index = 0;
-	else if (aip->cur_path_index >= aip->path_length)
+	if (aip->cur_path_index >= aip->path_length)
               {
                 if (ailp->mode == AIM_RUN_FROM_OBJECT) {
 			create_n_segment_path(objp, AVOID_SEG_LENGTH, ConsoleObject->segnum);
@@ -711,7 +703,12 @@ if ((aip->hide_index + aip->path_length > Point_segs_free_ptr - Point_segs) && (
 			aip->cur_path_index = aip->path_length-1;
               }
 
+	//	Making a path can reset all paths, this one too.  Then there is nothing to follow until the next frame.
+	if (aip->path_length == 0)
+		return;
+
 	goal_point = Point_segs[aip->hide_index + aip->cur_path_index].point;
+	dist_to_goal = vm_vec_dist_quick(&goal_point, &objp->pos);
 
 	//	If near goal, pick another goal point.
 	forced_break = 0;		//	Gets set for short paths.
@@ -733,7 +730,7 @@ if ((aip->hide_index + aip->path_length > Point_segs_free_ptr - Point_segs) && (
 				return;		// Stay here until bonked or hit by player.
 			} else if (aip->behavior == AIB_STATION) {
 				create_path_to_station(objp, 15);
-				if (aip->hide_segment != Point_segs[aip->hide_index+aip->path_length-1].segnum) {
+				if ((aip->path_length == 0) || (aip->hide_segment != Point_segs[aip->hide_index+aip->path_length-1].segnum)) {
 					ailp->mode = AIM_STILL;
 				}
 				return;
@@ -901,7 +898,7 @@ void ai_path_garbage_collect(void)
 	for (objnum=0; objnum <= Highest_object_index; objnum++) {
 		object	*objp = &Objects[objnum];
 
-		if ((objp->type == OBJ_ROBOT) && (objp->control_type == CT_AI)) {
+		if ((objp->type == OBJ_ROBOT) && ((objp->control_type == CT_AI) || (objp->control_type == CT_MORPH))) {
 			ai_static	*aip = &objp->ctype.ai_info;
 
 			if (aip->path_length) {
@@ -1028,7 +1025,6 @@ int	Test_size = 1000;
 
 void test_create_path_many(void)
 {
-	point_seg	point_segs[200];
 	short			num_points;
 
 	int			i;
@@ -1036,17 +1032,16 @@ void test_create_path_many(void)
 	for (i=0; i<Test_size; i++) {
 		Cursegp = &Segments[(d_rand() * (Highest_segment_index + 1)) / D_RAND_MAX];
 		Markedsegp = &Segments[(d_rand() * (Highest_segment_index + 1)) / D_RAND_MAX];
-		create_path_points(&Objects[0], Cursegp-Segments, Markedsegp-Segments, point_segs, &num_points, -1, 0, 0, -1);
+		create_path_points(&Objects[0], Cursegp-Segments, Markedsegp-Segments, Point_segs_free_ptr, &num_points, -1, 0, 0, -1);
 	}
 
 }
 
 void test_create_path(void)
 {
-	point_seg	point_segs[200];
 	short			num_points;
 
-	create_path_points(&Objects[0], Cursegp-Segments, Markedsegp-Segments, point_segs, &num_points, -1, 0, 0, -1);
+	create_path_points(&Objects[0], Cursegp-Segments, Markedsegp-Segments, Point_segs_free_ptr, &num_points, -1, 0, 0, -1);
 
 }
 
