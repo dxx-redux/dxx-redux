@@ -574,6 +574,7 @@ int load_exit_models()
 		case D1_OEM_PIGSIZE:
 		case D1_MAC_PIGSIZE:
 		case D1_MAC_SHARE_PIGSIZE:
+			PHYSFS_close(exit_hamfile);
 			con_printf(CON_NORMAL, "Can't load exit models!\n");
 			return 0;
 		}
