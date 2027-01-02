@@ -1178,7 +1178,7 @@ void process_super_mines_frame(void)
 							if (dist - Objects[j].size < F1_0*20)
 							{
 								if (Objects[i].segnum == Objects[j].segnum)
-									Objects[i].lifeleft = 1;
+									Objects[i].lifeleft = -1;	// object_move_one sets it off
 								else {
 									//	Object which is close enough to detonate smart mine is not in same segment as smart mine.
 									//	Need to do a more expensive check to make sure there isn't an obstruction.
@@ -1197,7 +1197,7 @@ void process_super_mines_frame(void)
 
 										fate = find_vector_intersection(&fq, &hit_data);
 										if (fate != HIT_WALL)
-											Objects[i].lifeleft = 1;
+											Objects[i].lifeleft = -1;	// object_move_one sets it off
 									}
 								}
 							}
