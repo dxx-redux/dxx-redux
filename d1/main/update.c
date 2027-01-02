@@ -427,7 +427,8 @@ static int tidy(int belong)
 	return !exists(NEW, L"") && !exists(UPDATE, DONE);
 }
 
-// The game that was updated can take a moment to close, and its files can't go before that
+// The game that was updated closes 3 seconds after this one starts, or later if this one shows a message box: see start().
+// Its files can't go before that
 static void tidy_at_start(void)
 {
 	int tries;
@@ -442,6 +443,8 @@ static void tidy_at_start(void)
 			release();
 		}
 	}
+	if (tries)
+		SetErrorMode(0); // start() changed it for this game too
 }
 
 static void find_myself(void)
@@ -681,31 +684,52 @@ static int install(void)
 	return 0;
 }
 
+static int has_message_box(DWORD program)
+{
+	HWND w = NULL;
+	DWORD its;
+
+	while ((w = FindWindowExW(NULL, w, L"#32770", NULL)))
+		if (GetWindowThreadProcessId(w, &its) && its == program && IsWindowVisible(w))
+			return 1;
+	return 0;
+}
+
+// Starts the new version. 0 if it can't, or if that stops with an error right away
 static int start(void)
 {
 	WCHAR path[MAX_PATH], *command;
 	STARTUPINFOW si;
 	PROCESS_INFORMATION pi;
-	int tries = 0;
+	DWORD state = WAIT_TIMEOUT, code;
+	int tries = 0, calm, ok;
 
 	memset(&si, 0, sizeof(si));
 	si.cb = sizeof(si);
 	if (!join(path, here, GAMES, me) || !(command = _wcsdup(GetCommandLineW())))
 		return 0;
+	// The new game inherits this. Without it, Windows can show a box when a DLL is missing or the game crashes, and the game
+	// isn't gone until the player closes that
+	SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
 	while (!CreateProcessW(path, command, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
 		if (!wait_for_scanner(tries++))
 			return 0;
 	AllowSetForegroundWindow(pi.dwProcessId);
+	// It works if it's there for 3 seconds without a message box, which may be an error. tidy_at_start() has to try for longer
+	for (calm = 0; calm < 12 && (state = WaitForSingleObject(pi.hProcess, 250)) == WAIT_TIMEOUT; calm++)
+		if (has_message_box(pi.dwProcessId))
+			calm = -1;
+	ok = state != WAIT_OBJECT_0 || !GetExitCodeProcess(pi.hProcess, &code) || !code;
 	CloseHandle(pi.hThread);
 	CloseHandle(pi.hProcess);
-	return 1;
+	return ok;
 }
 
 // Goes back to the old version after a finished swap. 0 if it can't
 static int undo(void)
 {
 	WCHAR path[MAX_PATH];
-	int ok = 0;
+	int i, ok = 0;
 
 	if (!claim())
 		return 0;
@@ -715,6 +739,9 @@ static int undo(void)
 		remove_file(path);
 	if (!exists(UPDATE, DONE) && (move(GAMES, TRASH, me) || !exists(GAMES, me)))
 	{
+		for (i = 0; i < num_files; i++)
+			if (!exists(OLD, files[i])) // it's only in the new version
+				move(GAMES, TRASH, files[i]);
 		tidy(YES);
 		ok = !exists(OLD, L"") && exists(GAMES, me);
 	}
@@ -729,10 +756,11 @@ static void restart(void)
 {
 	if (!updated)
 		return;
+	con_close(); // or both games write to gamelog.txt
 	// The folder stays claimed, or another copy could remove the old files that undo() needs
-	if (!start()) // a virus scanner may have taken it
+	if (!start()) // a virus scanner may have taken it, or it doesn't work on this PC
 		MessageBoxW(NULL, undo() ? L"The new version can't be started, so the old one is back." :
-			L"The new version can't be started.\nFiles of the old one are in " L"" GAME L"-update\\old", L"" GAME, MB_OK | MB_ICONWARNING);
+			L"The new version can't be started.\nFiles of the old one are in " L"" GAME L"-update\\old", L"" GAME, MB_OK | MB_ICONWARNING | MB_TOPMOST);
 }
 
 static int getting_handler(newmenu *menu, d_event *event, void *data)
