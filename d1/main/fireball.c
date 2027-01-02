@@ -644,6 +644,8 @@ int choose_drop_segment()
 		while (cur_drop_depth > 0 && segnum == -1) // before dropping in random segment, try to find ANY segment which is connected to the player responsible for the drop so object will not spawn in inaccessible areas
 		{
 			segnum = pick_connected_segment(&Objects[Players[Player_num].objnum], --cur_drop_depth);
+			if (segnum == -1)
+				continue;	// nothing that far away, try one segment closer
 			//con_printf(CON_NORMAL, "Can spawn at %d for depth %d?\n", segnum, cur_drop_depth);
 			if (Segments[segnum].special == SEGMENT_IS_CONTROLCEN) {
 				segnum = -1;
