@@ -6,6 +6,7 @@ add_library(misc STATIC
     ignorecase.c
     physfsrwops.c
     physfsx.c
+    sha256.c
     strio.c
     strutil.c
     )

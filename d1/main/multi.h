@@ -517,6 +517,7 @@ typedef struct netgame_info
 	ubyte						GaussAmmoStyle;
 	ubyte						team_color[2];
 	ubyte						NewSpawnAlgorithm;
+	ubyte						mission_sha256[32]; // SHA-256 of the mission's HOG (mission_hog_sha256), all zeros if unknown
 } __pack__ netgame_info;
 
 // Events for observatory UI.

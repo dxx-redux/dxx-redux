@@ -27,7 +27,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y fuse3
           sudo apt-get install -y cmake libphysfs-dev libsdl2-dev libpng-dev libglew-dev \
-            libflac-dev libmpg123-dev libogg-dev libvorbis-dev libfluidsynth-dev fluidsynth
+            libflac-dev libmpg123-dev libogg-dev libvorbis-dev libfluidsynth-dev fluidsynth libcurl4-openssl-dev
 
       - name: Configure D1
         run: cmake -S d1 -B buildd1 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOpenGL_GL_PREFERENCE=LEGACY

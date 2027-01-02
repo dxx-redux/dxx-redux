@@ -31,16 +31,16 @@ Building in msys2 / Linux
   - Debian/Ubuntu
 
     `apt install build-essential git cmake libphysfs-dev libsdl2-dev libpng-dev libglew-dev libflac-dev
-    libvorbis-dev libmpg123-dev libfluidsynth-dev`
+    libvorbis-dev libmpg123-dev libfluidsynth-dev libcurl4-openssl-dev`
 
   - Fedora
 
     `sudo dnf install make gcc-c++ git cmake physfs-devel sdl2-compat-devel libpng-devel glew-devel
-    flac-devel libvorbis-devel mpg123-devel fluidsynth-devel`
+    flac-devel libvorbis-devel mpg123-devel fluidsynth-devel libcurl-devel`
 
   - Arch Linux
 
-    `pacman -S base-devel git cmake physfs sdl2 libpng glew flac libvorbis mpg123 fluidsynth`
+    `pacman -S base-devel git cmake physfs sdl2 libpng glew flac libvorbis mpg123 fluidsynth curl`
 
 - Get the source code from github
 
