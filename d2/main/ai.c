@@ -1638,7 +1638,10 @@ int ai_save_state(PHYSFS_file *fp)
 	}
 	PHYSFS_write(fp, &tmptime32, sizeof(fix), 1);
 	PHYSFS_write(fp, &Boss_dying, sizeof(int), 1);
-	PHYSFS_write(fp, &Boss_dying_sound_playing, sizeof(int), 1);
+	{
+		int temp = Boss_dying_sound_playing;	// only a byte, but an int in the savegame
+		PHYSFS_write(fp, &temp, sizeof(int), 1);
+	}
 	if (Boss_hit_time - GameTime64 < F1_0*(-18000))
 		tmptime32 = F1_0*(-18000);
 	else
@@ -1737,6 +1740,21 @@ void ai_cloak_info_read_n_swap(ai_cloak_info *ci, int n, int swap, PHYSFS_file *
 	}
 }
 
+//	Read a list of count boss segments, and return how many of them could be used.
+static int boss_segs_read(short *segs, int count, int swap, PHYSFS_file *fp)
+{
+	int i, segnum, num = 0;
+
+	for (i = 0; (i < count) && !PHYSFS_eof(fp); i++)
+	{
+		segnum = PHYSFSX_readSXE16(fp, swap);
+		if ((num < MAX_BOSS_TELEPORT_SEGS) && (segnum >= 0) && (segnum <= Highest_segment_index))
+			segs[num++] = segnum;
+	}
+
+	return num;
+}
+
 int ai_restore_state(PHYSFS_file *fp, int version, int swap)
 {
 	fix tmptime32 = 0;
@@ -1796,23 +1814,17 @@ int ai_restore_state(PHYSFS_file *fp, int version, int swap)
 	}
 
 	if (version >= 15) {
-		int temp;
-		temp = PHYSFSX_readSXE32(fp, swap);
-		Point_segs_free_ptr = &Point_segs[temp];
+		PHYSFSX_readSXE32(fp, swap);	// Point_segs_free_ptr, which ai_check_loaded_paths sets
+		ai_check_loaded_paths();
 	} else
 		ai_reset_all_paths();
 
 	if (version >= 21) {
-		int i;
-												
-		Num_boss_teleport_segs = PHYSFSX_readSXE32(fp, swap);
-		Num_boss_gate_segs = PHYSFSX_readSXE32(fp, swap);
+		int num_teleport_segs = PHYSFSX_readSXE32(fp, swap);
+		int num_gate_segs = PHYSFSX_readSXE32(fp, swap);
 
-		for (i = 0; i < Num_boss_gate_segs; i++)
-			Boss_gate_segs[i] = PHYSFSX_readSXE16(fp, swap);
-
-		for (i = 0; i < Num_boss_teleport_segs; i++)
-			Boss_teleport_segs[i] = PHYSFSX_readSXE16(fp, swap);
+		Num_boss_gate_segs = boss_segs_read(Boss_gate_segs, num_gate_segs, swap, fp);
+		Num_boss_teleport_segs = boss_segs_read(Boss_teleport_segs, num_teleport_segs, swap, fp);
 	}
 
 	return 1;
