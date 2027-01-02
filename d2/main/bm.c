@@ -261,7 +261,7 @@ void bm_free_extra_objbitmaps()
 	for (i = Num_bitmap_files; i < extra_bitmap_num; i++)
 	{
 		N_ObjBitmaps--;
-		d_free(GameBitmaps[i].bm_data);
+		gr_free_bitmap_data(&GameBitmaps[i]); // also frees ogl texture
 	}
 	extra_bitmap_num = Num_bitmap_files;
 }
@@ -473,6 +473,12 @@ grs_bitmap *bm_load_extra_objbitmap(char *name)
 {
 	Assert(N_ObjBitmaps < MAX_OBJ_BITMAPS);
 
+	if (extra_bitmap_num >= MAX_BITMAP_FILES)
+	{
+		con_printf(CON_URGENT, "Too many bitmaps to load exit model bitmap <%s>: %d already used by pig file, max is %d.\n", name, Num_bitmap_files, MAX_BITMAP_FILES);
+		return NULL;
+	}
+
 	{
 		ObjBitmaps[N_ObjBitmaps] = read_extra_bitmap_iff(name);
 
@@ -506,6 +512,7 @@ int load_exit_models()
 
 	bm_free_extra_models();
 	bm_free_extra_objbitmaps();
+	Robot_replacements_loaded = 1; // extra robots are gone now, even if loading fails below, so they need to be reloaded
 
 	start_num = N_ObjBitmaps;
 	if (!bm_load_extra_objbitmap("steel1.bbm") ||
@@ -567,6 +574,7 @@ int load_exit_models()
 		case D1_OEM_PIGSIZE:
 		case D1_MAC_PIGSIZE:
 		case D1_MAC_SHARE_PIGSIZE:
+			PHYSFS_close(exit_hamfile);
 			con_printf(CON_NORMAL, "Can't load exit models!\n");
 			return 0;
 		}
@@ -587,8 +595,6 @@ int load_exit_models()
 		con_printf(CON_NORMAL, "Can't load exit models!\n");
 		return 0;
 	}
-
-	Robot_replacements_loaded = 1; // indicate extra robots need to be reloaded
 
 	return 1;
 }
