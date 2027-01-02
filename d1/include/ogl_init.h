@@ -7,7 +7,10 @@
 #define _OGL_INIT_H_
 
 #ifdef _MSC_VER
+#pragma pack(push) // Windows headers need the default packing, not the one from pstypes.h
+#pragma pack()
 #include <windows.h>
+#pragma pack(pop)
 #include <stddef.h>
 #endif
 

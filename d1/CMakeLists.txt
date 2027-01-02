@@ -73,10 +73,10 @@ if(OPENGLMERGE)
 endif()
 
 if(WIN32)
-    # WINDOWS_IGNORE_PACKING_MISMATCH is required to suppress asserts in winnt.h that warn about
-    # memory corruption when Windows headers are compiled with non-default packing (set in
-    # include/pstypes.h). This may actually be a problem that warrants fixing; keep an eye on that.
-    add_definitions(/DWINDOWS /DHAVE_STRUCT_TIMEVAL /DWINDOWS_IGNORE_PACKING_MISMATCH)
+    # Don't define WINDOWS_IGNORE_PACKING_MISMATCH: it silences the check in winnt.h that Windows
+    # headers get the default packing. With the packing from include/pstypes.h, select() fails in
+    # 64-bit MSVC builds and netgames receive nothing.
+    add_definitions(/DWINDOWS /DHAVE_STRUCT_TIMEVAL)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
         add_compile_options(-gcodeview -fms-extensions -fseh-exceptions)
         add_link_options(-fuse-ld=lld -Wl,--pdb=)

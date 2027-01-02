@@ -2,8 +2,11 @@
 #define __HMP_H
 
 #ifdef _WIN32
+#pragma pack(push) // Windows headers need the default packing, not the one from pstypes.h
+#pragma pack()
 #include <windows.h>
 #include <mmsystem.h>
+#pragma pack(pop)
 #endif
 #include "physfsx.h"
 

@@ -4,7 +4,10 @@
 #define __LOADGL_H__
 
 #if defined(_WIN32)
+#pragma pack(push) // Windows headers need the default packing, not the one from pstypes.h
+#pragma pack()
 #include <windows.h>
+#pragma pack(pop)
 #define OGLFUNCCALL	__stdcall
 #else
 #define OGLFUNCCALL
